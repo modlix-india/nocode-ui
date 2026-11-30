@@ -43,7 +43,7 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 	const urlExtractor = UrlDetailsExtractor.getForContext(context.pageName);
 	const {
 		key,
-		properties: { designType, showLabel, position, onChange, readOnly } = {},
+		properties: { designType, showLabel, showTick, position, onChange, readOnly } = {},
 		stylePropertiesWithPseudoStates,
 	} = useDefinition(
 		definition,
@@ -68,6 +68,10 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const panelRef = useRef<HTMLDivElement>(null);
+	// Whether the popover is being worked from the keyboard. Focus goes back to the
+	// trigger after a keyboard choice or Escape, but not after a mouse choice, where
+	// a focus ring left on the trigger would look like a stuck hover.
+	const keyboardRef = useRef(false);
 
 	useEffect(
 		() =>
@@ -123,10 +127,70 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 		return () => document.body.removeEventListener('click', close);
 	}, [open]);
 
+	// The open list takes focus on the active theme, so the arrow keys work at once
+	// and a screen reader announces where the choice stands.
+	useEffect(() => {
+		if (!open || !panelRef.current) return;
+		const target =
+			panelRef.current.querySelector<HTMLButtonElement>('._option._active') ??
+			panelRef.current.querySelector<HTMLButtonElement>('._option');
+		target?.focus({ preventScroll: true });
+	}, [open]);
+
+	const closePanel = useCallback((refocus: boolean) => {
+		setOpen(false);
+		if (refocus) triggerRef.current?.focus({ preventScroll: true });
+	}, []);
+
+	/**
+	 * Arrow keys walk the list (wrapping), Home and End jump to its ends, Escape
+	 * closes it without a change and Tab closes it and moves on from the trigger.
+	 * The panel is portalled to the end of the body, so without the Tab case focus
+	 * would leave the page instead of going to what follows the switcher.
+	 */
+	const onPanelKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+		keyboardRef.current = true;
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
+			closePanel(true);
+			return;
+		}
+		if (e.key === 'Tab') {
+			closePanel(true);
+			return;
+		}
+		if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+		e.preventDefault();
+		const options = Array.from(
+			panelRef.current?.querySelectorAll<HTMLButtonElement>('._option') ?? [],
+		);
+		if (!options.length) return;
+		const at = options.indexOf(document.activeElement as HTMLButtonElement);
+		let next = 0;
+		if (e.key === 'End') next = options.length - 1;
+		else if (e.key === 'ArrowDown') next = at < 0 ? 0 : (at + 1) % options.length;
+		else if (e.key === 'ArrowUp')
+			next = at < 0 ? options.length - 1 : (at - 1 + options.length) % options.length;
+		options[next].focus({ preventScroll: true });
+	};
+
+	const onTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+		keyboardRef.current = true;
+		if (e.key === 'Escape' && open) {
+			e.preventDefault();
+			closePanel(false);
+		} else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) {
+			e.preventDefault();
+			setOpen(true);
+		}
+	};
+
 	const apply = useCallback(
 		async (name: string) => {
+			const refocus = open && keyboardRef.current;
 			if (readOnly || switching || name === selected) {
-				setOpen(false);
+				closePanel(refocus);
 				return;
 			}
 
@@ -138,7 +202,7 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 				await selectTheme(name);
 			} finally {
 				setSwitching(false);
-				setOpen(false);
+				closePanel(refocus);
 			}
 
 			const eventFunction = onChange ? pageDefinition.eventFunctions?.[onChange] : undefined;
@@ -155,6 +219,8 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 			readOnly,
 			switching,
 			selected,
+			open,
+			closePanel,
 			onChange,
 			pageDefinition,
 			context.pageName,
@@ -194,7 +260,11 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 			className={`_option ${active ? '_active' : ''}`}
 			style={resolvedStyles.option ?? {}}
 			disabled={readOnly || switching}
-			aria-pressed={active}
+			// In the popover's list the rows are options of a listbox; in the
+			// segmented row they are pressed or not.
+			role={labelled ? 'option' : undefined}
+			aria-selected={labelled ? active : undefined}
+			aria-pressed={labelled ? undefined : active}
 			title={entry.displayName || entry.name}
 			onClick={e => {
 				e.stopPropagation();
@@ -204,6 +274,25 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 			<SubHelperComponent definition={definition} subComponentName="option" />
 			{renderIcon(entry)}
 			{renderLabel(entry, labelled)}
+			{labelled && showTick && active ? (
+				<svg
+					className="_tick"
+					viewBox="0 0 24 24"
+					width="16"
+					height="16"
+					aria-hidden="true"
+					focusable="false"
+				>
+					<path
+						d="M5 12.5l4.5 4.5L19 7.5"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="2.2"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					/>
+				</svg>
+			) : null}
 		</button>
 	);
 
@@ -262,11 +351,18 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 					id={key}
 					ref={triggerRef}
 					className="_trigger"
+					style={resolvedStyles.trigger ?? {}}
 					disabled={readOnly || switching}
 					aria-haspopup="listbox"
 					aria-expanded={open}
+					aria-label={active ? active.displayName || active.name : undefined}
+					onPointerDown={() => {
+						keyboardRef.current = false;
+					}}
+					onKeyDown={onTriggerKeyDown}
 					onClick={() => setOpen(!open)}
 				>
+					<SubHelperComponent definition={definition} subComponentName="trigger" />
 					{active ? renderIcon(active) : null}
 					{active ? renderLabel(active) : null}
 				</button>
@@ -278,6 +374,10 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 							role="listbox"
 							style={{ ...(resolvedStyles.panel ?? {}), ...(coords ?? {}) }}
 							onClick={e => e.stopPropagation()}
+							onPointerDown={() => {
+								keyboardRef.current = false;
+							}}
+							onKeyDown={onPanelKeyDown}
 						>
 							<SubHelperComponent definition={definition} subComponentName="panel" />
 							{themes.map(e => option(e, e.name === active?.name, true))}
