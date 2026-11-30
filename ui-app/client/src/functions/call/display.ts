@@ -49,6 +49,9 @@ export interface DisplayLive {
 	customerDialCode?: string;
 	customerPhoneNumber?: string;
 	recordingFile?: string;
+	/** LZT-2818: why the server failed the call (for example `CUSTOMER_NOT_DIALLED`) and its text. */
+	reason?: string;
+	message?: string;
 }
 
 export interface CallDisplay {
@@ -73,8 +76,24 @@ export interface CallDisplay {
 	endedAt: number;
 	/** The call ended: every clock is frozen. */
 	final: boolean;
-	/** `pageClosed` when the call ended because the tab holding it closed or reloaded, else ''. */
+	/**
+	 * Why the call ended, once it ended, else '': `pageClosed` (the tab holding it closed or
+	 * reloaded); LZT-2818, for a call the agent placed whose customer the server never reported
+	 * ringing or answering: `agentEnded` (the agent's Hang up) or `notReached` (anything else).
+	 */
 	endReason: string;
+	/**
+	 * LZT-2818: the bound server call is an outgoing call and the server says the customer's phone
+	 * rings or the customer answered (RINGING or IN_PROGRESS). False while only the agent's own leg
+	 * is up ("Connecting the call"). The phase is not changed by it.
+	 */
+	customerRinging: boolean;
+	/**
+	 * LZT-2818: the reason and the text the server sent with the bound call's report (for example
+	 * `CUSTOMER_NOT_DIALLED` and "The call did not reach the customer. ..."), '' when none.
+	 */
+	failReason: string;
+	failText: string;
 	/** The line the bound server call used (for Redial on the same line). */
 	connectionName: string;
 	callerId: string;
@@ -184,6 +203,11 @@ function phaseOf(s: DisplayState, final: boolean, outbound: boolean, answered: b
 	return s.status === 'ready' ? 'ready' : 'off';
 }
 
+/** LZT-2818: the server says the customer's phone rings or the customer answered (not over yet). */
+function customerUp(lv: DisplayLive | undefined): boolean {
+	return !!lv && !lv.terminal && (lv.status === 'RINGING' || lv.status === 'IN_PROGRESS');
+}
+
 /** The fields of a call, all empty when no call is up or showing its end. */
 function callFields(
 	s: DisplayState,
@@ -192,7 +216,17 @@ function callFields(
 	now: number,
 ): Omit<
 	CallDisplay,
-	'phase' | 'muted' | 'held' | 'otherTab' | 'error' | 'callLogId' | 'dealId' | 'provider'
+	| 'phase'
+	| 'muted'
+	| 'held'
+	| 'otherTab'
+	| 'error'
+	| 'callLogId'
+	| 'dealId'
+	| 'provider'
+	| 'customerRinging'
+	| 'failReason'
+	| 'failText'
 > {
 	const ringStartedAt = num(s.ringAt);
 	const talkStartedAt = talkStart(s, lv, outbound);
@@ -272,6 +306,9 @@ export function computeDisplay(
 		dealId: str(lv?.dealId),
 		provider: str(lv?.provider),
 		phase: phaseOf(s, call.final, outbound, call.talkStartedAt > 0),
+		customerRinging: inCall && outbound && customerUp(lv),
+		failReason: str(lv?.reason),
+		failText: str(lv?.message),
 		muted: inCall && !!s.muted,
 		held: inCall && !!s.held,
 		otherTab: !!s.otherTab,

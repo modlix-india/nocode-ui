@@ -40,8 +40,13 @@ export interface CallState {
 	talkAt?: number;
 	/** Epoch milliseconds when a connected or ringing call ended. */
 	endedAt?: number;
-	/** `pageClosed`: the tab holding the call closed or reloaded, which ends a browser call. */
-	endReason?: 'pageClosed';
+	/**
+	 * `pageClosed`: the tab holding the call closed or reloaded, which ends a browser call.
+	 * LZT-2818, only for the agent's own leg of a call the user placed (click to call), when the
+	 * server never said the customer's phone rang or answered: `agentEnded` when this tab's Hang up
+	 * ended it, `notReached` when anything else did (the provider, the browser phone, the server).
+	 */
+	endReason?: 'pageClosed' | 'notReached' | 'agentEnded';
 	/** True in a tab that only mirrors the call: another tab of the site holds its audio. */
 	otherTab?: boolean;
 	/** The user's call sounds setting (ring, ring back, end tone), remembered per user. */

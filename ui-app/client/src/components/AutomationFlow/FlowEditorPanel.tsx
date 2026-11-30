@@ -22,6 +22,7 @@ import {
 	OPERATORS,
 	operatorNeedsValue,
 	pickLabel,
+	retitleWait,
 	variablesFor,
 } from './sentences';
 import { stableArgs } from './automationApi';
@@ -448,7 +449,14 @@ function ConditionRow({
 	// A box that reads what the field holds: a number for the number comparisons, a date, a date and time, or text.
 	const plainInput = (val: any, set: (x: any) => void, which: string) => {
 		const numeric = kind === 'numeric' || (kind === 'range' && vkind === 'number');
-		const type = kind === 'range' && !numeric ? (vkind === 'date' ? 'date' : vkind === 'datetime' ? 'datetime-local' : 'text') : 'text';
+		const type =
+			kind === 'range' && !numeric
+				? vkind === 'date'
+					? 'date'
+					: vkind === 'datetime'
+						? 'datetime-local'
+						: 'text'
+				: 'text';
 		return (
 			<input
 				className="_afInput"
@@ -456,7 +464,9 @@ function ConditionRow({
 				inputMode={numeric ? 'decimal' : undefined}
 				aria-label={`Condition ${n}: ${which}`}
 				aria-invalid={bad || undefined}
-				placeholder={numeric ? 'A number' : kind === 'text' ? 'Text, % for any text' : undefined}
+				placeholder={
+					numeric ? 'A number' : kind === 'text' ? 'Text, % for any text' : undefined
+				}
 				value={val ?? ''}
 				onChange={e => set(numeric ? numberTyping(e.target.value) : e.target.value)}
 			/>
@@ -526,7 +536,11 @@ function ConditionRow({
 				/>
 			) : (
 				(op?.needsValue ?? true) &&
-				valueInput(leaf.value, x => onChange({ ...leaf, value: x }), kind === 'range' ? 'from' : 'value')
+				valueInput(
+					leaf.value,
+					x => onChange({ ...leaf, value: x }),
+					kind === 'range' ? 'from' : 'value',
+				)
 			)}
 			{op?.needsTo &&
 				valueInput(leaf.toValue, x => onChange({ ...leaf, toValue: x }), 'up to')}
@@ -850,7 +864,8 @@ function WaitPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 	const node = doc.nodes![nodeKey];
 	const kind: WaitKind = node.untilEvent ? 'event' : node.until !== undefined ? 'until' : 'for';
 	const vars = variablesFor(doc, catalog, nodeKey);
-	const set = (patch: Partial<AutomationNode>) => onChange(updateNode(doc, nodeKey, patch));
+	const set = (patch: Partial<AutomationNode>) =>
+		onChange(retitleWait(doc, updateNode(doc, nodeKey, patch), catalog, nodeKey, vars));
 	const pick = (k: WaitKind) => {
 		if (k === kind) return;
 		if (k === 'for')
