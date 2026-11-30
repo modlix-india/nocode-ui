@@ -36,6 +36,7 @@ import {
 	valueKindOf,
 } from './conditionValues';
 import { useOptionsState } from './useOptions';
+import { OptionSearch, SEARCH_FROM } from './OptionSearch';
 
 /**
  * The side panel for the selected card: one form per card type, each writing
@@ -136,6 +137,16 @@ function OptionsInput({
 				value={value ?? ''}
 				placeholder={placeholder}
 				onChange={e => onChange(e.target.value)}
+			/>
+		);
+	if (opts.length >= SEARCH_FROM)
+		return (
+			<OptionSearch
+				id={id}
+				opts={opts}
+				value={value}
+				onChange={onChange}
+				placeholder={placeholder}
 			/>
 		);
 	const known = opts.some(o => String(o.value) === String(value));

@@ -339,6 +339,40 @@ ${PREFIX} ._afMulti { display: flex; flex-wrap: wrap; gap: 6px; align-items: cen
 ${PREFIX} ._afMulti ._afInput, ${PREFIX} ._afMulti ._afSelect { flex: 1 1 120px; }
 ${PREFIX} ._afMulti ._afChip { display: inline-flex; align-items: center; gap: 4px; }
 ${PREFIX} ._afChipX { border: 0; background: none; color: inherit; padding: 0 2px; cursor: pointer; font-size: 11px; line-height: 1; }
+${PREFIX} ._afCombo { position: relative; display: flex; min-width: 0; }
+${PREFIX} ._afCondRow > ._afCombo { flex: 1 1 90px; }
+${PREFIX} ._afComboInput { flex: 1; width: 100%; padding-right: 28px; text-overflow: ellipsis; cursor: pointer; }
+${PREFIX} ._afComboInput[aria-expanded='true'] { cursor: text; }
+${PREFIX} ._afComboIcon {
+	position: absolute;
+	right: 10px;
+	top: 50%;
+	transform: translateY(-50%);
+	font-size: 11px;
+	color: var(--_afInkMuted);
+	pointer-events: none;
+}
+${PREFIX} ._afComboList {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	right: 0;
+	z-index: 6;
+	margin: 0;
+	padding: 4px;
+	list-style: none;
+	max-height: 280px;
+	overflow-y: auto;
+	box-sizing: border-box;
+	background: var(--_afSurface);
+	border: 1px solid var(--_afBorder);
+	border-radius: 8px;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+${PREFIX} ._afComboOption { padding: 6px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+${PREFIX} ._afComboOption._active { background: var(--_afGround); }
+${PREFIX} ._afComboOption._chosen { color: var(--_afAccent); font-weight: 600; }
+${PREFIX} ._afComboNote { padding: 6px 10px; font-size: 12px; color: var(--_afInkMuted); }
 ${PREFIX} ._afInput[aria-invalid='true'] { border-color: #B91C1C; }
 ${PREFIX} ._afCondProblem { flex: 1 1 100%; color: #B91C1C; font-size: 12px; }
 ${PREFIX} ._afLinkButton {
