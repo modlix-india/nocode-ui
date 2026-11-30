@@ -137,10 +137,22 @@ function ThemeSwitcher(props: Readonly<ComponentProps>) {
 		target?.focus({ preventScroll: true });
 	}, [open]);
 
+	// The trigger is disabled while a switch is in flight and a disabled button
+	// cannot take focus, so a keyboard choice hands focus back once it re-enables.
+	const refocusRef = useRef(false);
 	const closePanel = useCallback((refocus: boolean) => {
 		setOpen(false);
-		if (refocus) triggerRef.current?.focus({ preventScroll: true });
+		if (!refocus) return;
+		if (triggerRef.current && !triggerRef.current.disabled)
+			triggerRef.current.focus({ preventScroll: true });
+		else refocusRef.current = true;
 	}, []);
+
+	useEffect(() => {
+		if (switching || !refocusRef.current) return;
+		refocusRef.current = false;
+		triggerRef.current?.focus({ preventScroll: true });
+	}, [switching]);
 
 	/**
 	 * Arrow keys walk the list (wrapping), Home and End jump to its ends, Escape
