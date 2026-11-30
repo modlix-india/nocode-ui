@@ -137,6 +137,14 @@ export default function ThemeSwitcherStyle({
         text-align: left;
     }
 
+    /* The tick (showTick) sits at the row's far end, in the label's colour. */
+    ${PANEL} ._option ._tick {
+        margin-left: auto;
+        padding-left: 12px;
+        box-sizing: content-box;
+        flex-shrink: 0;
+    }
+
     ${PREFIX} ._themeIcon,
     ${PANEL} ._themeIcon {
         display: inline-flex;
