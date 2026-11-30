@@ -54,6 +54,9 @@ function expectTyped(d: CallDisplay) {
 		endedAt: 'number',
 		final: 'boolean',
 		endReason: 'string',
+		customerRinging: 'boolean',
+		failReason: 'string',
+		failText: 'string',
 		connectionName: 'string',
 		callerId: 'string',
 		recordingFile: 'string',
@@ -312,6 +315,66 @@ describe('LZT-2161: computeDisplay', () => {
 		});
 		const up: S = { ...lost, status: 'connected', endedAt: undefined };
 		expect(computeDisplay(up, undefined, false, sec(40)).endReason).toBe('');
+	});
+
+	test('LZT-2818: customerRinging, failReason and failText, and the phase stays as it was', () => {
+		const leg: S = {
+			status: 'connected',
+			muted: false,
+			callId: 'leg1',
+			direction: 'outbound',
+			ringBack: true,
+			ringAt: sec(0),
+			startedAt: sec(1),
+		};
+		const initiated = computeDisplay(leg, live({ status: 'INITIATED' }), true, sec(3));
+		expectTyped(initiated);
+		expect(initiated).toMatchObject({ phase: 'dialling', customerRinging: false });
+		const ringing = computeDisplay(leg, live({ status: 'RINGING' }), true, sec(5));
+		expect(ringing).toMatchObject({ phase: 'dialling', customerRinging: true });
+		// Not bound: the report of another call never says the customer rings.
+		expect(computeDisplay(leg, live(), false, sec(5)).customerRinging).toBe(false);
+		// An incoming call is never "customer ringing".
+		const incoming: S = {
+			status: 'ringing',
+			muted: false,
+			callId: 'in1',
+			direction: 'inbound',
+		};
+		expect(
+			computeDisplay(incoming, live({ direction: 'inbound' }), true, sec(5)).customerRinging,
+		).toBe(false);
+
+		const failed = live({
+			status: 'FAILED',
+			terminal: true,
+			at: sec(6),
+			reason: 'CUSTOMER_NOT_DIALLED',
+			message: 'The call did not reach the customer. Please try again or use your mobile.',
+		});
+		const ended: S = { ...leg, status: 'ended', endedAt: sec(6), endReason: 'notReached' };
+		const d = computeDisplay(ended, failed, true, sec(8));
+		expectTyped(d);
+		expect(d).toMatchObject({
+			phase: 'ended',
+			final: true,
+			endReason: 'notReached',
+			customerRinging: false,
+			failReason: 'CUSTOMER_NOT_DIALLED',
+			failText: 'The call did not reach the customer. Please try again or use your mobile.',
+		});
+		// No reason in the report, or no call shown: empty, never null.
+		expect(computeDisplay(ended, live({ terminal: true }), true, sec(8))).toMatchObject({
+			failReason: '',
+			failText: '',
+		});
+		expect(
+			computeDisplay({ status: 'ready', muted: false }, failed, true, sec(8)),
+		).toMatchObject({
+			customerRinging: false,
+			failReason: '',
+			failText: '',
+		});
 	});
 
 	test('clock texts as the shell showed them', () => {
