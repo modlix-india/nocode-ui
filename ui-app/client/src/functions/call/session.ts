@@ -532,52 +532,6 @@ function ownLegPatch(
 	return { patch, own: false };
 }
 
-/**
- * LZT-2818: this tab's Hang up is ending the call up here (set in hangup, cleared when the call is
- * over or a new one comes up). An end while it is set is the agent's own.
- */
-let localEnd = false;
-/** How long Hang up waits for the `agentHangup` note to be stored before it hangs up anyway. */
-export const AGENT_HANGUP_NOTE_WAIT_MS = 800;
-
-/** The server call that is the call up here, when one is known. */
-function serverCallOf(state: CallState): string | undefined {
-	const bound = boundId();
-	if (bound) return bound;
-	return live && liveBelongs(state) ? live.callLogId : undefined;
-}
-
-/**
- * LZT-2818: the server said the customer's phone rang or the customer answered for the call up
- * here, or the tab stamped a talk start for it.
- */
-function customerReached(state: CallState): boolean {
-	if ((state.talkAt ?? 0) > 0) return true;
-	const id = serverCallOf(state);
-	if (!id) return false;
-	if (heard.get(id)?.customer) return true;
-	return !!live && live.callLogId === id && (live.answeredAt ?? 0) > 0;
-}
-
-/** The server already reported the end of the call up here (a Hang up now only follows it). */
-function serverSaidEnded(state: CallState): boolean {
-	const id = serverCallOf(state);
-	return !!id && !!live && live.callLogId === id && live.terminal;
-}
-
-/**
- * LZT-2818: why the agent's own leg of a call the user placed ended, when the customer was never
- * reported ringing: the agent's Hang up (`agentEnded`) or anything else (`notReached`: the
- * provider ended the leg, the browser phone did, or the server's end hung it up). Any other call,
- * and a placed call whose customer rang or answered, gets no reason.
- */
-function ownLegEnd(session: Session, prev: CallState): CallState['endReason'] {
-	if (session.role === 'follower' || ownLeg === undefined || prev.direction !== 'outbound')
-		return undefined;
-	if (customerReached(prev)) return undefined;
-	return localEnd ? 'agentEnded' : 'notReached';
-}
-
 /** Merges an adapter's report into the state, with the rules every provider shares. */
 function apply(session: Session, reported: CallStatePatch) {
 	const prev = session.state;
@@ -610,10 +564,6 @@ function apply(session: Session, reported: CallStatePatch) {
 		next.muted = false;
 		next.held = false;
 		if (IN_CALL.has(prev.status) && !next.endedAt) next.endedAt = Date.now();
-		if (IN_CALL.has(prev.status) && !next.endReason) {
-			const why = ownLegEnd(session, prev);
-			if (why) next.endReason = why;
-		}
 	}
 
 	// A repeated provider event (TeleCMI repeats some, Exotel sends every one twice) is not news:
@@ -624,7 +574,6 @@ function apply(session: Session, reported: CallStatePatch) {
 		callSince = Date.now();
 		boundLog = undefined;
 		boundExact = false;
-		localEnd = false;
 		adoptExpected(session);
 		// The stamps of the last call never carry over to this one (LZT-2256).
 		delete next.talkAt;
@@ -639,7 +588,6 @@ function apply(session: Session, reported: CallStatePatch) {
 		if (endTimer) clearTimeout(endTimer);
 		endTimer = undefined;
 		ownLeg = undefined;
-		localEnd = false;
 	}
 	// The own leg rings back (never in) until the far end answers, and is answered here at once.
 	if (own) next.ringBack = true;
@@ -1510,46 +1458,16 @@ function describe(session: Session, ev: string): string {
 	].join(' ');
 }
 
-/**
- * Stores a diagnostics note on the call row (no row yet: kept for the next note). Never throws.
- * `extra`: more arguments for the note function (LZT-2818: `event`).
- */
-async function sendNote(
-	session: Session,
-	callLogId: string | undefined,
-	ev: string,
-	extra: Record<string, string> = {},
-) {
+/** Stores a diagnostics note on the call row (no row yet: kept for the next note). Never throws. */
+async function sendNote(session: Session, callLogId: string | undefined, ev: string) {
 	const text = describe(session, ev);
 	if (!session.noteFunction || !callLogId) return bufferNote(text);
 	const note = [...pendingNotes.splice(0), text].join(' | ').slice(-400);
 	try {
-		await callServerFunction(session.noteFunction, {
-			...extra,
-			callLogId: String(callLogId),
-			note,
-		});
+		await callServerFunction(session.noteFunction, { callLogId: String(callLogId), note });
 	} catch {
 		// Diagnostics only.
 	}
-}
-
-/**
- * LZT-2818 (decision 4): the agent pressed Hang up on a call it placed before the customer's phone
- * rang. The server is told first (`event: 'agentHangup'`), so it records an agent cancel and not a
- * failed call; the Hang up waits for it at most AGENT_HANGUP_NOTE_WAIT_MS. Never throws.
- */
-async function agentHangupNote(session: Session) {
-	const id = serverCallOf(session.state);
-	if (!session.noteFunction || !id) return;
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	await Promise.race([
-		sendNote(session, id, 'agentHangup', { event: 'agentHangup' }),
-		new Promise<void>(resolve => {
-			timer = setTimeout(resolve, AGENT_HANGUP_NOTE_WAIT_MS);
-		}),
-	]);
-	clearTimeout(timer);
 }
 
 /** Whether a tab still answers as the call tab within TAB_HELLO_MS. */
@@ -2052,25 +1970,9 @@ export async function hangup(callId?: string, dismiss = false): Promise<CallStat
 		}
 		return session.state;
 	}
-	// LZT-2818: a Hang up after the server already said the call ended only follows that end (the
-	// page hangs up on the server's end), and one while the call still rings with an error up
-	// follows that error (the deal page hangs up 400 ms after a phone error while it rings); any
-	// other is the agent's own.
-	const own =
-		!serverSaidEnded(session.state) &&
-		!(session.state.status === 'ringing' && !!session.state.error);
-	localEnd = own;
-	if (own && ownLeg !== undefined && !customerReached(session.state)) {
-		const id = session.state.callId;
-		await agentHangupNote(session);
-		// The call ended, or another came up, while the note was sent: nothing left to hang up.
-		if (!IN_CALL.has(session.state.status) || session.state.callId !== id) return session.state;
-		localEnd = true;
-	}
 	try {
 		await session.adapter!.hangup(callId || session.state.callId);
 	} catch (e) {
-		localEnd = false;
 		fail(session, e);
 	}
 	// Some SDKs report the end later, or not at all for a local hangup.
@@ -2252,21 +2154,7 @@ export interface LiveReport {
 	/** The stored recording, once the server has it. */
 	recordingFile?: string;
 	provider?: string;
-	/**
-	 * LZT-2818: why the server failed or refused the call (for example `CUSTOMER_NOT_DIALLED`) and
-	 * the text to show for it. They belong to the frame's status (see LIVE_REASON).
-	 */
-	reason?: string;
-	message?: string;
 }
-
-/**
- * LZT-2818: the reason and text of a frame. A frame with the same status keeps the ones already
- * known (the final record sent again with the recording carries none); a frame with another status
- * brings its own or none, so a call the server corrected later (a late customer leg record turning
- * FAILED into NO_ANSWER) never keeps the old reason.
- */
-const LIVE_REASON = ['reason', 'message'] as const;
 
 /** What the server adds about a call as it goes; a frame without one keeps the one already known. */
 const LIVE_DETAILS = [
@@ -2295,20 +2183,8 @@ function liveRank(r: LiveReport): number {
  * and leg events reach the page on the next 30 s tick, so frames of an earlier call keep arriving
  * while the next one is up (LZT-2156).
  */
-const heard = new Map<
-	string,
-	{ first: number; ended: boolean; endedAt?: number; customer?: boolean }
->();
+const heard = new Map<string, { first: number; ended: boolean; endedAt?: number }>();
 const HEARD_MAX = 50;
-
-/**
- * LZT-2818: the frame says the customer's phone rang or the customer answered. Kept per call
- * (`customer` in heard), since the merged report moves on to the end status and forgets it.
- */
-function customerFrame(report: LiveReport): boolean {
-	if ((report.answeredAt ?? 0) > 0) return true;
-	return !report.terminal && (report.status === 'RINGING' || report.status === 'IN_PROGRESS');
-}
 
 function hear(report: LiveReport) {
 	const h = heard.get(report.callLogId);
@@ -2317,14 +2193,12 @@ function hear(report: LiveReport) {
 			h.ended = true;
 			h.endedAt = report.at;
 		}
-		if (customerFrame(report)) h.customer = true;
 		return;
 	}
 	heard.set(report.callLogId, {
 		first: report.at,
 		ended: report.terminal,
 		...(report.terminal ? { endedAt: report.at } : {}),
-		...(customerFrame(report) ? { customer: true } : {}),
 	});
 	if (heard.size > HEARD_MAX) heard.delete(heard.keys().next().value!);
 }
@@ -2433,9 +2307,6 @@ export function mergeLive(prev: LiveReport | undefined, next: LiveReport): LiveR
 	if (same)
 		for (const k of LIVE_DETAILS)
 			if (merged[k] === undefined && prev![k] !== undefined) (merged as any)[k] = prev![k];
-	if (same && next.status === prev!.status)
-		for (const k of LIVE_REASON)
-			if (merged[k] === undefined && prev![k] !== undefined) merged[k] = prev![k];
 	return merged;
 }
 
@@ -2448,8 +2319,7 @@ function sameLive(a: LiveReport | undefined, b: LiveReport): boolean {
 		(a.talkDuration ?? 0) === (b.talkDuration ?? 0) &&
 		(a.answeredAt ?? 0) === (b.answeredAt ?? 0) &&
 		a.at === b.at &&
-		LIVE_DETAILS.every(k => a[k] === b[k]) &&
-		LIVE_REASON.every(k => a[k] === b[k])
+		LIVE_DETAILS.every(k => a[k] === b[k])
 	);
 }
 
@@ -2581,7 +2451,7 @@ function liveDetails(report: Partial<LiveReport>): Partial<LiveReport> {
 	const ring = Number(report.ringDuration);
 	if (report.ringDuration !== undefined && report.ringDuration !== null && !Number.isNaN(ring))
 		out.ringDuration = ring;
-	for (const k of [...LIVE_DETAILS, ...LIVE_REASON]) {
+	for (const k of LIVE_DETAILS) {
 		if (k === 'ringDuration') continue;
 		const v = report[k];
 		if (v !== undefined && v !== null && String(v) !== '') (out as any)[k] = String(v);
