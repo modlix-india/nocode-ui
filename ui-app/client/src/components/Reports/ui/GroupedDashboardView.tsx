@@ -155,8 +155,12 @@ export function GroupedDashboardView(props: Readonly<GroupedDashboardViewProps>)
 		</div>
 	) : null;
 
+	// No tabs: the manager's buttons join the dashboard's own bar (one toolbar row, in line
+	// with the filters) instead of a row of their own over a rule (LZT-2824). A group that is
+	// loading, failed or gone has no dashboard bar, so it keeps the row of its own.
+	const toolsInBar = !tabs.length && !!tools && !(userGroup && !info);
 	const head =
-		tabs.length || tools ? (
+		tabs.length || (tools && !toolsInBar) ? (
 			<div className="_rpGroups">
 				{tabs.length ? (
 					<div className="_rpTabs" role="tablist" aria-label="Report groups">
@@ -214,10 +218,19 @@ export function GroupedDashboardView(props: Readonly<GroupedDashboardViewProps>)
 					</div>
 				</div>
 			);
-	} else body = <DashboardView key={active} {...rest} name={active} title={title} />;
+	} else
+		body = (
+			<DashboardView
+				key={active}
+				{...rest}
+				name={active}
+				title={title}
+				barTools={toolsInBar ? tools : undefined}
+			/>
+		);
 
 	// No tabs, no manager: exactly the plain dashboard.
-	if (!head) return <>{body}</>;
+	if (!head && !toolsInBar) return <>{body}</>;
 
 	return (
 		<div className="_rpDash">

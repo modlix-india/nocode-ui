@@ -229,6 +229,10 @@ export function reportCss(prefix: string): string {
 	${P} ._rpColumn ._rpTile { height: var(--rp-tile-h, 260px); }
 	${P} ._rpMove { display: flex; justify-content: flex-end; gap: 4px; padding-top: 4px; }
 	${P} ._rpPick { position: relative; }
+	/* LZT-2824: a quick filter's button is as tall as the Period select, so every filter label sits on one line; the heading in the bar centres on the controls, not on their labels. */
+	${P} ._rpBar ._rpPick ._rpBtn { min-height: 32px; }
+	${P} ._rpBar > ._rpPageTitle { align-self: flex-end; display: flex; align-items: center; min-height: 32px; }
+	${P} ._rpBar > ._rpGroupTools { padding-bottom: 0; }
 	${P} ._rpPickList { max-height: 260px; overflow: auto; display: flex; flex-direction: column; }
 	${P} ._rpLib { display: flex; flex-direction: column; gap: 8px; }
 	${P} ._rpLibRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--rp-surface); border: 1px solid var(--rp-border); border-radius: var(--rp-radius); }
