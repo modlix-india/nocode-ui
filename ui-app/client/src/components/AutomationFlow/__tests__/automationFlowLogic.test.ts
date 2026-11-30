@@ -10,6 +10,7 @@ import {
 	conditionToWords,
 	fillSentence,
 	nodeCard,
+	retitleWait,
 	triggerCard,
 	variablesFor,
 } from '../sentences';
@@ -494,7 +495,9 @@ describe('the step picker groups', () => {
 			{ key: 'Aa.x', title: 'X', sentence: '', offered: false },
 			{ key: 'Lz.old', title: 'Old', sentence: '' },
 		]);
-		expect(g.map((x: any) => `${x.label}: ${x.actions.map((a: any) => a.key).join(',')}`)).toEqual([
+		expect(
+			g.map((x: any) => `${x.label}: ${x.actions.map((a: any) => a.key).join(',')}`),
+		).toEqual([
 			'Available in every app: core:sendEmail',
 			'This app: Lz.send,Lz.old',
 			'Functions: Aa: Aa.x',
@@ -517,7 +520,13 @@ describe('a trigger sentence with a placeholder', () => {
 		actions: [],
 	};
 	const docWith = (filter: any): AutomationDoc =>
-		({ name: 'n', trigger: { key: 'ADZ_BUDGET_LIMIT', filter }, start: 'end', nodes: {}, transitions: [] }) as any;
+		({
+			name: 'n',
+			trigger: { key: 'ADZ_BUDGET_LIMIT', filter },
+			start: 'end',
+			nodes: {},
+			transitions: [],
+		}) as any;
 
 	it('fills the placeholder from the value the filter pins with "is"', () => {
 		const doc = docWith({
@@ -534,7 +543,9 @@ describe('a trigger sentence with a placeholder', () => {
 			undefined,
 			{
 				operator: 'AND',
-				conditions: [{ field: 'trigger.threshold', operator: 'GREATER_THAN_EQUAL', value: 90 }],
+				conditions: [
+					{ field: 'trigger.threshold', operator: 'GREATER_THAN_EQUAL', value: 90 },
+				],
 			},
 			{
 				operator: 'OR',
@@ -542,8 +553,57 @@ describe('a trigger sentence with a placeholder', () => {
 			},
 		]) {
 			const card = triggerCard(docWith(filter), catalog, []);
-			expect(cardPlainText(card)).toBe('When a campaign reaches Threshold reached (%)% of its budget');
+			expect(cardPlainText(card)).toBe(
+				'When a campaign reaches Threshold reached (%)% of its budget',
+			);
 			expect(card.segments.some(s => s.empty)).toBe(true);
 		}
+	});
+});
+
+describe('retitleWait (LZT-2815)', () => {
+	const doc = (wait: Record<string, any>): AutomationDoc => ({
+		start: 'w',
+		nodes: { w: { type: 'WAIT', ...wait }, end: { type: 'END' } },
+		transitions: [{ from: 'w', to: 'end' }],
+	});
+	const edit = (before: AutomationDoc, patch: Record<string, any>) =>
+		retitleWait(before, updateNode(before, 'w', patch), sampleCatalog(), 'w', []);
+
+	it('rewrites a name that only spelled out the old time', () => {
+		expect(edit(doc({ title: 'Wait 1 day', for: 'P1D' }), { for: 'PT2M' }).nodes!.w.title).toBe(
+			'Wait 2 minutes',
+		);
+		// the AI wrote "Wait 2 days" over a wait that was already 1 day: still only a time
+		expect(
+			edit(doc({ title: 'Wait 2 days', for: 'P1D' }), { for: 'PT2M' }).nodes!.w.title,
+		).toBe('Wait 2 minutes');
+		expect(
+			edit(doc({ title: 'wait  1 hour and 30 minutes', for: 'PT1H30M' }), { for: 'P3D' })
+				.nodes!.w.title,
+		).toBe('Wait 3 days');
+	});
+
+	it('keeps a name the person wrote', () => {
+		expect(
+			edit(doc({ title: 'Give them time to reply', for: 'P1D' }), { for: 'PT2M' }).nodes!.w
+				.title,
+		).toBe('Give them time to reply');
+		expect(
+			edit(doc({ title: 'Wait 1 day then call', for: 'P1D' }), { for: 'PT2M' }).nodes!.w
+				.title,
+		).toBe('Wait 1 day then call');
+	});
+
+	it('leaves a wait without a name alone', () => {
+		expect(edit(doc({ for: 'P1D' }), { for: 'PT2M' }).nodes!.w.title).toBeUndefined();
+	});
+
+	it('names a wait that now waits for a date after a time-only name', () => {
+		const out = edit(doc({ title: 'Wait 1 day', for: 'P1D' }), {
+			for: undefined,
+			until: '{{trigger.followUpAt}}',
+		});
+		expect(out.nodes!.w.title).toMatch(/^Wait until /);
 	});
 });

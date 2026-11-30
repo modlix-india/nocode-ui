@@ -453,6 +453,41 @@ function waitSegments(
 	return [{ text: 'how long', chip: true, empty: true }];
 }
 
+/** A wait's name that only spells out a time: "Wait 1 day", "Wait 2 days", "Wait 1 hour and 30 minutes". */
+const WAIT_AMOUNT = String.raw`\d+ ?(?:second|minute|hour|day|week)s?`;
+const TIME_ONLY_WAIT_TITLE = new RegExp(
+	`^wait (?:for )?${WAIT_AMOUNT}(?:(?:, | and )${WAIT_AMOUNT})*$`,
+	'i',
+);
+const isTimeOnlyWaitTitle = (title: string) =>
+	TIME_ONLY_WAIT_TITLE.test(title.trim().replace(/\s+/g, ' ').slice(0, 80));
+
+/**
+ * After a wait's timing changed (`before` -> `after`), give it a name that matches the new timing when its
+ * old name only described the old timing. An AI or template written "Wait 1 day" otherwise stays after the
+ * wait becomes 2 minutes, and the runs list shows "Wait 1 day" as the current step (LZT-2815). A name the
+ * person wrote themselves ("Give them time to reply") is kept.
+ */
+export function retitleWait(
+	before: AutomationDoc,
+	after: AutomationDoc,
+	catalog: Catalog | undefined,
+	key: string,
+	vars: Variable[],
+): AutomationDoc {
+	const old = before.nodes?.[key];
+	const next = after.nodes?.[key];
+	if (!old?.title || !next || next.type !== 'WAIT') return after;
+	const oldWords = cardPlainText(nodeCard(before, catalog, key, vars));
+	const describesOldTime =
+		old.title.trim().toLowerCase() === oldWords.trim().toLowerCase() ||
+		isTimeOnlyWaitTitle(old.title);
+	if (!describesOldTime) return after;
+	const title = cardPlainText(nodeCard(after, catalog, key, vars));
+	const nodes = { ...after.nodes, [key]: { ...next, title } as AutomationNode };
+	return { ...after, nodes };
+}
+
 /** A card's sentence as one plain string: "Wait 2 days", "Send the WhatsApp template Welcome". */
 export function cardPlainText(card: CardText): string {
 	const body = card.segments.map(s => s.text).join('');
