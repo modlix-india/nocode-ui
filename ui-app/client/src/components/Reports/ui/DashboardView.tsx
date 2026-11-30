@@ -110,6 +110,11 @@ export interface DashboardViewProps {
 	onOpenBuilder?: (req: { id?: string; value?: EditorValue; prompt?: string }) => void;
 	/** Library: "Your data" (CSV files) in the Data menu. */
 	onYourData?: () => void;
+	/**
+	 * Extra buttons at the end of the dashboard's own bar (a group page's New group, Rename,
+	 * Delete), so the page has one toolbar row in line with the filters (LZT-2824).
+	 */
+	barTools?: React.ReactNode;
 }
 
 /** Copy / Move to group: the widget and the choice so far. */
@@ -881,6 +886,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 							) : null}
 						</>
 					) : null}
+					{props.barTools}
 				</div>
 			)}
 			{notice ? (
