@@ -30,6 +30,7 @@ import {
 	singleValues,
 } from '../reportLinks';
 import {
+	comparePeriodsText,
 	FormatOptions,
 	formatCell,
 	formatMeasure,
@@ -599,6 +600,11 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						href={countHref}
 						navigate={navigate}
 						compareLabel={hasCompare ? compareLabel : undefined}
+						periodsLine={
+							hasCompare
+								? comparePeriodsText(state.out?.period, state.out?.comparePeriod)
+								: undefined
+						}
 					/>
 				);
 			case 'BULLET':
@@ -1220,6 +1226,7 @@ function Kpi({
 	href,
 	navigate,
 	compareLabel,
+	periodsLine,
 	zero,
 }: Readonly<{
 	out: ReportSuccess;
@@ -1231,6 +1238,8 @@ function Kpi({
 	href?: string;
 	navigate: Navigator;
 	compareLabel?: string;
+	/** ADZ-2412: the days shown and the days compared with (comparePeriodsText), under the change. */
+	periodsLine?: string;
 }>) {
 	const ms = measureColumns(out);
 	const main = (view.y?.length ? ms.find(m => m.key === view.y![0]) : undefined) ?? ms[0];
@@ -1278,20 +1287,31 @@ function Kpi({
 			))}
 			<div className="_rpMuted">{main.label ?? main.key}</div>
 			{delta ? (
-				<div className={`_rpDelta _${delta.dir}`}>
-					<Icon
-						name={
-							delta.dir === 'up'
-								? 'fa-arrow-trend-up'
-								: delta.dir === 'down'
-									? 'fa-arrow-trend-down'
-									: 'fa-minus'
-						}
-					/>
-					{formatMeasure(Math.abs(delta.pct), { key: '', format: 'PERCENT' }, rows[0], {
-						locale: fmt.locale,
-					})}{' '}
-					vs {compareLabel!.toLowerCase()}
+				<div className="_rpKpiCmp">
+					<div className={`_rpDelta _${delta.dir}`}>
+						<Icon
+							name={
+								delta.dir === 'up'
+									? 'fa-arrow-trend-up'
+									: delta.dir === 'down'
+										? 'fa-arrow-trend-down'
+										: 'fa-minus'
+							}
+						/>
+						{formatMeasure(
+							Math.abs(delta.pct),
+							{ key: '', format: 'PERCENT' },
+							rows[0],
+							{
+								locale: fmt.locale,
+							},
+						)}
+						{/* ADZ-2412: with the run's dates, the days themselves replace "vs previous period" */}
+						{periodsLine ? null : ` vs ${compareLabel!.toLowerCase()}`}
+					</div>
+					{periodsLine ? (
+						<span className="_rpMuted _rpKpiPeriods">{periodsLine}</span>
+					) : null}
 				</div>
 			) : null}
 			{extras.length ? (
