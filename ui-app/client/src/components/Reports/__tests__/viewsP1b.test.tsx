@@ -190,8 +190,10 @@ test('compare: the menu toggle adds a delta chip on the KPI; All time cannot com
 	act(() => (document.body.querySelector('[aria-label="More"]') as HTMLButtonElement).click());
 	act(() => button('Previous period')!.click());
 	await settle();
-	expect(document.body.querySelector('._rpDelta')?.textContent).toMatch(
-		/%\s?vs previous period$/,
+	// ADZ-2412: the run gives both periods, so the chip is the change and the days follow it
+	expect(document.body.querySelector('._rpDelta')?.textContent).toMatch(/%$/);
+	expect(document.body.querySelector('._rpKpiPeriods')?.textContent).toMatch(
+		/^\d{1,2}( \w{3}( \d{4})?)? to \d{1,2} \w{3}( \d{4})?, against \d{1,2}( \w{3}( \d{4})?)? to \d{1,2} \w{3}( \d{4})?$/,
 	);
 
 	act(() =>
