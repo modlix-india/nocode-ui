@@ -160,6 +160,37 @@ describe('sentences', () => {
 		expect(cardPlainText(nodeCard(waits, catalog, 'd', v2))).toBe('At the same time');
 	});
 
+	it('carries a step name the person gave, above the sentence (LZT-2876)', () => {
+		const named: AutomationDoc = {
+			...doc,
+			nodes: {
+				...doc.nodes,
+				step1: { ...doc.nodes!.step1, title: 'Welcome message' },
+				step2: { ...doc.nodes!.step2, title: '  Give them time to read  ' },
+				step3: { ...doc.nodes!.step3, title: 'Did they read it?' },
+			},
+		};
+		const v = allVariables(named, catalog);
+		const c1 = nodeCard(named, catalog, 'step1', v);
+		expect(c1.title).toBe('Welcome message');
+		// the sentence itself is unchanged, so retitleWait and the chat reference still read the same
+		expect(cardPlainText(c1)).toBe('Send the WhatsApp template welcome to Phone');
+		expect(nodeCard(named, catalog, 'step2', v).title).toBe('Give them time to read');
+		expect(nodeCard(named, catalog, 'step3', v).title).toBe('Did they read it?');
+		// no name, or a name that only repeats the sentence, adds no line
+		expect(nodeCard(doc, catalog, 'step1', vars).title).toBeUndefined();
+		const echo: AutomationDoc = {
+			nodes: { w: { type: 'WAIT', for: 'P2D', title: 'wait  2 DAYS' } },
+			trigger: { key: 'deal.created' },
+		};
+		expect(nodeCard(echo, catalog, 'w', []).title).toBeUndefined();
+		// an unknown action already shows its name as the sentence
+		const unknown: AutomationDoc = {
+			nodes: { c: { type: 'ACTION', action: 'x:unknown', title: 'Do the thing' } },
+		};
+		expect(nodeCard(unknown, catalog, 'c', []).title).toBeUndefined();
+	});
+
 	it('offers trigger fields plus the outputs of earlier steps only', () => {
 		const at4 = variablesFor(doc, catalog, 'step4').map(v => v.path);
 		expect(at4).toContain('trigger.leadName');
