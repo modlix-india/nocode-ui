@@ -155,8 +155,8 @@ export function GroupedDashboardView(props: Readonly<GroupedDashboardViewProps>)
 		</div>
 	) : null;
 
-	// No tabs: the manager's buttons join the dashboard's own bar (one toolbar row, in line
-	// with the filters) instead of a row of their own over a rule (LZT-2824). A group that is
+	// No tabs: the manager's buttons join the dashboard's own actions (one toolbar, next to the
+	// group's title) instead of a row of their own over a rule (LZT-2824). A group that is
 	// loading, failed or gone has no dashboard bar, so it keeps the row of its own.
 	const toolsInBar = !tabs.length && !!tools && !(userGroup && !info);
 	const head =

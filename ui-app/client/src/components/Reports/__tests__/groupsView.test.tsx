@@ -203,6 +203,38 @@ test('title: the group label on a group page (manager or tabs); a plain group sh
 	expect(barTitle()).toBe('Dashboard');
 });
 
+test('LZT-2824: a group page bar is title + actions, then filters + Reset to defaults', async () => {
+	await fixtureTransport.saveDoc('reports_groups', {
+		groups: [{ id: 'u_bar', label: 'Test Group', order: 1 }],
+	});
+	act(() => root.render(view({ group: 'u_bar', groups: 'none' })));
+	await settle();
+	const bar = document.body.querySelector('._rpBar._rpBarStack')!;
+	expect(bar).not.toBeNull();
+	const text = (sel: string) =>
+		[...bar.querySelectorAll(`${sel} button`)].map(b => b.textContent?.trim());
+	// The title and every action (a group's own tools too) on the first row.
+	expect(bar.querySelector('._rpBarHead > ._rpTitle')?.textContent).toBe('Test Group');
+	expect(text('._rpBarHead ._rpBarActions')).toEqual(
+		expect.arrayContaining(['Import file', 'Add widget', 'New group', 'Rename', 'Delete']),
+	);
+	expect(text('._rpBarHead ._rpBarActions')).not.toContain('Reset to defaults');
+	// The filters, with Reset to defaults, on the second row.
+	const filters = bar.querySelector(':scope > ._rpBarFilters')!;
+	expect(filters.querySelector('select')).not.toBeNull();
+	expect(text(':scope > ._rpBarFilters')).toContain('Reset to defaults');
+	// No second row of group buttons over the dashboard.
+	expect(document.body.querySelector('._rpGroups')).toBeNull();
+});
+
+test('LZT-2824: a bar without a title keeps filters and actions as two blocks on one row', async () => {
+	act(() => root.render(view({ group: 'dashboard', groups: 'none', showGroupManager: false })));
+	await settle();
+	const bar = document.body.querySelector('._rpBar')!;
+	expect(bar.classList.contains('_rpBarStack')).toBe(false);
+	expect([...bar.children].map(c => c.className)).toEqual(['_rpBarFilters', '_rpBarActions']);
+});
+
 test('groupPageHref: {id} replaced (encoded), else appended', () => {
 	expect(groupPageHref('/reportGroup/{id}', 'u_ab')).toBe('/reportGroup/u_ab');
 	expect(groupPageHref('/reportGroup/', 'u_a b')).toBe('/reportGroup/u_a%20b');
