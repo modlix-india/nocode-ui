@@ -179,9 +179,6 @@ export default function MarkdownEditor(props: Readonly<ComponentProps>) {
 		doc: toDocument(markdown),
 	}));
 
-	// Markdown this component wrote recently. The store echoes every write back
-	// through the listener; those echoes must not reload the editor.
-	const recentWrites = useRef<string[]>([]);
 	const pendingDoc = useRef<EditorDocument | null>(null);
 	const writeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -200,7 +197,8 @@ export default function MarkdownEditor(props: Readonly<ComponentProps>) {
 	const writeMarkdown = useCallback(
 		(text: string) => {
 			if (!bindingPathPath) return;
-			recentWrites.current = [...recentWrites.current.slice(-19), text];
+			// Set before the store write: the store calls listeners synchronously,
+			// so the echo of this write finds its own text here and is skipped.
 			markdownRef.current = text;
 			setMarkdown(text);
 			if (text === '') {
@@ -237,7 +235,10 @@ export default function MarkdownEditor(props: Readonly<ComponentProps>) {
 			pageExtractor.getPageName(),
 			(_, fromStore) => {
 				const text = asText(fromStore);
-				if (text === markdownRef.current || recentWrites.current.includes(text)) return;
+				// Only the editor's own latest text is an echo. Any other value, even one
+				// it wrote earlier (an emptied box, before a page clears it after a post),
+				// came from outside and must reload the editor.
+				if (text === markdownRef.current) return;
 				// Changed outside the editor: drop any unsaved burst and reload.
 				pendingDoc.current = null;
 				if (writeTimer.current) clearTimeout(writeTimer.current);
