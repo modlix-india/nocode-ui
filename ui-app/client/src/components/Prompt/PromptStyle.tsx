@@ -1775,9 +1775,11 @@ export default function PromptStyle({
 		}
 
 		/* ─── Craft Panel (side panel) ─── */
+		/* Chat and panel split 60/40 what the chats list leaves. A 60% and 40%
+		   basis is of the whole row, so with the 260px list open the row overflowed
+		   and the root's overflow:hidden cut the panel's right side (LZT-2890). */
 		${PREFIX} ._promptMain._hasCraft {
-			flex: 0 0 60%;
-			max-width: 60%;
+			flex: 3 1 0;
 			min-width: 0;
 		}
 
@@ -1791,8 +1793,8 @@ export default function PromptStyle({
 		}
 
 		${PREFIX} ._craftPanel {
-			flex: 0 0 40%;
-			max-width: 40%;
+			flex: 2 1 0;
+			min-width: 0;
 			border-left: 1px solid ${t('borderColorNine', '#e5e5e5')};
 			display: flex;
 			flex-direction: column;
