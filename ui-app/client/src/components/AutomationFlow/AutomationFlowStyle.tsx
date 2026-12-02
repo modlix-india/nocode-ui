@@ -193,6 +193,7 @@ ${PREFIX} ._afVerb {
 	color: var(--_afKind, var(--_afInkMuted));
 }
 ${PREFIX} ._afBody { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+${PREFIX} ._afTitle { font-weight: 600; overflow-wrap: anywhere; }
 ${PREFIX} ._afSentence { overflow-wrap: anywhere; }
 ${PREFIX} ._afChip {
 	display: inline-block;

@@ -327,6 +327,21 @@ export interface CardText {
 	segments: Segment[];
 	/** A second line, e.g. the trigger filter ("where Stage is Won"). */
 	detail?: string;
+	/**
+	 * The name the person gave the step ("Name (optional)" in the editor), drawn above the sentence.
+	 * Left out when it only repeats the sentence. Not part of `cardPlainText`, so a wait's own words
+	 * stay what `retitleWait` compares against.
+	 */
+	title?: string;
+}
+
+/** The step's own name for its card, unless it is empty or only repeats the card's sentence. */
+function withTitle(card: CardText, title: string | undefined): CardText {
+	const name = title?.trim();
+	if (!name) return card;
+	const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+	if (norm(name) === norm(cardPlainText(card))) return card;
+	return { ...card, title: name };
 }
 
 /**
@@ -401,21 +416,30 @@ export function nodeCard(
 							?.choices?.find(c => String(c.value) === String(value))?.label ??
 						optionLabel?.(name, value)
 				: optionLabel;
-			return {
-				verb: 'DO',
-				segments: fillSentence(act.sentence, node.params, vars, labels, label),
-			};
+			return withTitle(
+				{
+					verb: 'DO',
+					segments: fillSentence(act.sentence, node.params, vars, labels, label),
+				},
+				node.title,
+			);
 		}
 		case 'WAIT':
-			return { verb: 'WAIT', segments: waitSegments(node, catalog, vars, optionLabel) };
+			return withTitle(
+				{ verb: 'WAIT', segments: waitSegments(node, catalog, vars, optionLabel) },
+				node.title,
+			);
 		case 'CHECK': {
 			const words = conditionToWords(node.condition, vars, optionLabel);
-			return {
-				verb: 'IF',
-				segments: words
-					? [{ text: words }]
-					: [{ text: 'choose what to check', chip: true, empty: true }],
-			};
+			return withTitle(
+				{
+					verb: 'IF',
+					segments: words
+						? [{ text: words }]
+						: [{ text: 'choose what to check', chip: true, empty: true }],
+				},
+				node.title,
+			);
 		}
 		case 'SPLIT':
 			return { verb: 'AT THE SAME TIME', segments: node.title ? [{ text: node.title }] : [] };
