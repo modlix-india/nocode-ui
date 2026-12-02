@@ -149,6 +149,43 @@ export function formatDate(value: any, opts?: FormatOptions) {
 	}
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * A run's days as plain words: `23 to 29 Nov`, `28 Oct to 3 Nov`, `28 Dec 2025 to 3 Jan 2026`,
+ * `29 Nov` for one day. Bare YYYY-MM-DD dates are calendar days (the runner resolves them in the
+ * catalog's zone), so they are read as written. Undefined when either end is missing or not a date.
+ */
+export function periodRangeText(from?: string, to?: string): string | undefined {
+	const p = (s?: string) => {
+		const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s ?? '');
+		if (!m) return undefined;
+		const mo = Number(m[2]);
+		if (mo < 1 || mo > 12) return undefined;
+		return { y: m[1], m: MONTHS[mo - 1], d: String(Number(m[3])) };
+	};
+	const a = p(from);
+	const b = p(to);
+	if (!a || !b) return undefined;
+	if (a.y === b.y && a.m === b.m && a.d === b.d) return `${b.d} ${b.m}`;
+	if (a.y === b.y && a.m === b.m) return `${a.d} to ${b.d} ${b.m}`;
+	if (a.y === b.y) return `${a.d} ${a.m} to ${b.d} ${b.m}`;
+	return `${a.d} ${a.m} ${a.y} to ${b.d} ${b.m} ${b.y}`;
+}
+
+/**
+ * The line a compared tile carries (ADZ-2412): the days shown and the days they are compared
+ * with, `23 to 29 Nov, against 16 to 22 Nov`. Undefined unless both periods have both ends.
+ */
+export function comparePeriodsText(
+	period?: { from?: string; to?: string },
+	compare?: { from?: string; to?: string },
+): string | undefined {
+	const a = periodRangeText(period?.from, period?.to);
+	const b = periodRangeText(compare?.from, compare?.to);
+	return a && b ? `${a}, against ${b}` : undefined;
+}
+
 /** One measure value as text, honouring the column format and the widget's number format. */
 export function formatMeasure(
 	value: any,
