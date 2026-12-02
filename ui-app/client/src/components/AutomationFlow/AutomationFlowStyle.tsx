@@ -375,6 +375,7 @@ ${PREFIX} ._afComboOption._chosen { color: var(--_afAccent); font-weight: 600; }
 ${PREFIX} ._afComboNote { padding: 6px 10px; font-size: 12px; color: var(--_afInkMuted); }
 ${PREFIX} ._afInput[aria-invalid='true'] { border-color: #B91C1C; }
 ${PREFIX} ._afCondProblem { flex: 1 1 100%; color: #B91C1C; font-size: 12px; }
+${PREFIX} ._afFieldProblem { color: #B91C1C; font-size: 12px; }
 ${PREFIX} ._afLinkButton {
 	align-self: flex-start;
 	border: 0;

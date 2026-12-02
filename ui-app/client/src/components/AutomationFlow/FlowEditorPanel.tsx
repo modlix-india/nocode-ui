@@ -12,7 +12,7 @@ import {
 	Variable,
 } from './automationTypes';
 import { cloneDoc, updateNode } from './editOps';
-import { fromPeriod, PeriodUnit, toPeriod } from './period';
+import { fromPeriod, PERIOD_TOO_SHORT, periodAmount, PeriodUnit, toPeriod } from './period';
 import {
 	conditionToWords,
 	findAction,
@@ -383,30 +383,66 @@ function PeriodInput({
 	onChange: (p: string) => void;
 	label: string;
 }) {
-	const { amount, unit } = fromPeriod(value);
+	// The box keeps what is typed, so an emptied or 0 box shows the problem
+	// instead of saving a zero wait; only a real wait goes back to the document.
+	const [text, setText] = useState(() => String(fromPeriod(value).amount));
+	const [unit, setUnit] = useState<PeriodUnit>(() => fromPeriod(value).unit);
+	const sent = useRef(value);
+	useEffect(() => {
+		if (value === sent.current) return;
+		sent.current = value;
+		const p = fromPeriod(value);
+		setText(String(p.amount));
+		setUnit(p.unit);
+	}, [value]);
+	const amount = periodAmount(text);
+	const send = (n: number | undefined, u: PeriodUnit) => {
+		if (n === undefined) return;
+		const p = toPeriod(n, u);
+		sent.current = p;
+		onChange(p);
+	};
+	const problemId = useId();
 	return (
-		<span className="_afPeriod">
-			<input
-				className="_afInput _afNumber"
-				type="number"
-				min={0}
-				aria-label={`${label}: amount`}
-				value={amount}
-				onChange={e => onChange(toPeriod(Number(e.target.value), unit))}
-			/>
-			<select
-				className="_afSelect"
-				aria-label={`${label}: unit`}
-				value={unit}
-				onChange={e => onChange(toPeriod(amount, e.target.value as PeriodUnit))}
-			>
-				{UNITS.map(u => (
-					<option key={u.value} value={u.value}>
-						{u.label}
-					</option>
-				))}
-			</select>
-		</span>
+		<>
+			<span className="_afPeriod">
+				<input
+					className="_afInput _afNumber"
+					type="number"
+					min={1}
+					step={1}
+					aria-label={`${label}: amount`}
+					aria-invalid={amount === undefined}
+					aria-describedby={amount === undefined ? problemId : undefined}
+					value={text}
+					onChange={e => {
+						setText(e.target.value);
+						send(periodAmount(e.target.value), unit);
+					}}
+				/>
+				<select
+					className="_afSelect"
+					aria-label={`${label}: unit`}
+					value={unit}
+					onChange={e => {
+						const u = e.target.value as PeriodUnit;
+						setUnit(u);
+						send(amount, u);
+					}}
+				>
+					{UNITS.map(u => (
+						<option key={u.value} value={u.value}>
+							{u.label}
+						</option>
+					))}
+				</select>
+			</span>
+			{amount === undefined && (
+				<span id={problemId} className="_afFieldProblem" role="alert">
+					{PERIOD_TOO_SHORT}
+				</span>
+			)}
+		</>
 	);
 }
 
