@@ -187,6 +187,21 @@ describe('the condition row', () => {
 		expect(host.textContent).toContain('both ends');
 	});
 
+	it('"is between" says which end each box is', async () => {
+		const onChange = jest.fn();
+		await render(g({ field: 'trigger.amount', operator: 'BETWEEN', value: '', toValue: '' }), onChange);
+		expect(input('Condition 1: from').placeholder).toBe('From');
+		expect(input('Condition 1: up to').placeholder).toBe('Up to');
+		await render(g({ field: 'trigger.name', operator: 'BETWEEN', value: '', toValue: '' }), onChange);
+		expect(input('Condition 1: from').placeholder).toBe('From');
+		expect(input('Condition 1: up to').placeholder).toBe('Up to');
+		expect(host.querySelectorAll('._afRangeLabel').length).toBe(0);
+		// Date boxes ignore a placeholder, so the end is written beside each box.
+		await render(g({ field: 'trigger.createdOn', operator: 'BETWEEN', value: '', toValue: '' }), onChange);
+		const labels = Array.from(host.querySelectorAll('._afRangeLabel')).map(e => e.textContent);
+		expect(labels).toEqual(['From', 'Up to']);
+	});
+
 	it('"is one of" is a list: chips for stored values, Enter and commas add, x removes', async () => {
 		const onChange = jest.fn();
 		await render(

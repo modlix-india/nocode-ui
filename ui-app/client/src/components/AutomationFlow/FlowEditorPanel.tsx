@@ -468,7 +468,9 @@ function ConditionRow({
 						? 'datetime-local'
 						: 'text'
 				: 'text';
-		return (
+		// "is between": each box says which end it is ("From", "Up to").
+		const end = kind === 'range' ? which.charAt(0).toUpperCase() + which.slice(1) : '';
+		const box = (
 			<input
 				className="_afInput"
 				type={type}
@@ -476,11 +478,20 @@ function ConditionRow({
 				aria-label={`Condition ${n}: ${which}`}
 				aria-invalid={bad || undefined}
 				placeholder={
-					numeric ? 'A number' : kind === 'text' ? 'Text, % for any text' : undefined
+					end ||
+					(numeric ? 'A number' : kind === 'text' ? 'Text, % for any text' : undefined)
 				}
 				value={val ?? ''}
 				onChange={e => set(numeric ? numberTyping(e.target.value) : e.target.value)}
 			/>
+		);
+		// Date boxes show no placeholder, so their end is written beside them.
+		if (!end || type === 'text') return box;
+		return (
+			<label className="_afRangeEnd">
+				<span className="_afRangeLabel">{end}</span>
+				{box}
+			</label>
 		);
 	};
 	const valueInput = (val: any, set: (x: any) => void, which: string) =>
@@ -492,7 +503,9 @@ function ConditionRow({
 				appCode={appCode}
 				value={val}
 				onChange={set}
-				placeholder={which}
+				placeholder={
+					kind === 'range' ? which.charAt(0).toUpperCase() + which.slice(1) : which
+				}
 			/>
 		) : (
 			plainInput(val, set, which)
