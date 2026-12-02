@@ -66,6 +66,22 @@ export function fileSelectorStoredValue(
 }
 
 /**
+ * Whether a bound value names a file at all.
+ *
+ * A file is a url string, or an object carrying one in `url` (an upload
+ * response, a browsed folder). Anything else reads as empty: a product made
+ * elsewhere (AdZump) can arrive with a `logoFileDetail` that has a name but no
+ * url, and treating that as a file showed a "filled" field with no upload
+ * button, an empty preview and a bin that did nothing (LZT-2852).
+ */
+export function fileSelectorHasFile(value: any): boolean {
+	if (typeof value === 'string') return value.trim() !== '';
+	if (value && typeof value === 'object')
+		return typeof value.url === 'string' && value.url.trim() !== '';
+	return false;
+}
+
+/**
  * The request that deletes the file a FileSelector holds.
  *
  * The value is a file url as the files service hands it out,

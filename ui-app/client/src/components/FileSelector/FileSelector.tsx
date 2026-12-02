@@ -1,4 +1,3 @@
-import { isNullValue } from '@fincity/kirun-js';
 import React, { useEffect, useState, useRef } from 'react';
 import { FileBrowser, imageURLForFile } from '../../commonComponents/FileBrowser';
 import {
@@ -22,7 +21,12 @@ import { flattenUUID } from '../util/uuid';
 import { SubHelperComponent } from '../HelperComponents/SubHelperComponent';
 import { runEvent } from '../util/runEvent';
 import getSrcUrl from '../util/getSrcUrl';
-import { fileDeleteUrl, fileSelectorDisplayName, fileSelectorStoredValue } from './storedValue';
+import {
+	fileDeleteUrl,
+	fileSelectorDisplayName,
+	fileSelectorHasFile,
+	fileSelectorStoredValue,
+} from './storedValue';
 import axios, { AxiosRequestConfig } from 'axios';
 import { LOCAL_STORE_PREFIX } from '../../constants';
 import { MESSAGE_TYPE, addMessage } from '../../App/Messages/Messages';
@@ -185,7 +189,9 @@ function FileSelector(props: Readonly<ComponentProps>) {
 		if (!bindingPathPath) return;
 		return addListenerAndCallImmediately(
 			props.context.pageName,
-			(_, value) => setSelectedFile(isNullValue(value) ? '' : value),
+			// A value with no url (a product made in AdZump can carry a name only)
+			// is no file: show the upload button, not a dead "filled" row.
+			(_, value) => setSelectedFile(fileSelectorHasFile(value) ? value : ''),
 			bindingPathPath,
 		);
 	}, [bindingPathPath]);
