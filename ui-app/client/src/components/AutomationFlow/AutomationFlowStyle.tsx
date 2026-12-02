@@ -376,6 +376,9 @@ ${PREFIX} ._afComboOption._chosen { color: var(--_afAccent); font-weight: 600; }
 ${PREFIX} ._afComboNote { padding: 6px 10px; font-size: 12px; color: var(--_afInkMuted); }
 ${PREFIX} ._afInput[aria-invalid='true'] { border-color: #B91C1C; }
 ${PREFIX} ._afCondProblem { flex: 1 1 100%; color: #B91C1C; font-size: 12px; }
+${PREFIX} ._afRangeEnd { display: flex; align-items: center; gap: 6px; flex: 1 1 160px; min-width: 0; }
+${PREFIX} ._afRangeEnd ._afInput { flex: 1; min-width: 0; }
+${PREFIX} ._afRangeLabel { flex: 0 0 auto; font-size: 12px; color: var(--_afInkMuted); }
 ${PREFIX} ._afLinkButton {
 	align-self: flex-start;
 	border: 0;
