@@ -111,8 +111,8 @@ export interface DashboardViewProps {
 	/** Library: "Your data" (CSV files) in the Data menu. */
 	onYourData?: () => void;
 	/**
-	 * Extra buttons at the end of the dashboard's own bar (a group page's New group, Rename,
-	 * Delete), so the page has one toolbar row in line with the filters (LZT-2824).
+	 * Extra buttons at the end of the dashboard's own actions (a group page's New group, Rename,
+	 * Delete), so the page has one toolbar, not a second row of buttons (LZT-2824).
 	 */
 	barTools?: React.ReactNode;
 }
@@ -625,6 +625,71 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 			);
 	};
 
+	// The bar's buttons, kept together so they wrap as one block (LZT-2824); a group page's
+	// tools (New group, Rename, Delete) join them as plain buttons.
+	const exportable = mode === 'dashboard' && ordered.length > 0;
+	const barActions =
+		exportable || editable || props.barTools ? (
+			<div className="_rpBarActions">
+				{exportable ? (
+					<>
+						<button
+							type="button"
+							className="_rpBtn"
+							disabled={busy || !pdfFunction}
+							onClick={exportDashboardPdf}
+						>
+							<Icon name={busy ? 'fa-spinner fa-spin' : 'fa-file-pdf'} /> Export PDF
+						</button>
+						<button type="button" className="_rpBtn" onClick={exportDashboardFile}>
+							<Icon name="fa-file-export" /> Export file
+						</button>
+					</>
+				) : null}
+				{editable ? (
+					<>
+						<input
+							ref={fileRef}
+							type="file"
+							accept=".json,application/json"
+							style={{ display: 'none' }}
+							onChange={e => {
+								const f = e.target.files?.[0];
+								e.target.value = '';
+								void pickFile(f);
+							}}
+						/>
+						<button
+							type="button"
+							className="_rpBtn"
+							onClick={() => fileRef.current?.click()}
+						>
+							<Icon name="fa-file-import" /> Import file
+						</button>
+						<button type="button" className="_rpBtn" onClick={() => openNew()}>
+							<Icon name="fa-plus" /> Add widget
+						</button>
+						{props.lockMode ? null : (
+							<button
+								type="button"
+								className="_rpBtn"
+								onClick={() =>
+									setMode(m => (m === 'dashboard' ? 'library' : 'dashboard'))
+								}
+							>
+								<Icon
+									name={mode === 'dashboard' ? 'fa-book' : 'fa-table-cells-large'}
+								/>
+								{mode === 'dashboard' ? 'Library' : 'Dashboard'}
+							</button>
+						)}
+					</>
+				) : null}
+				{props.barTools}
+			</div>
+		) : null;
+	const showFilterRow = mode === 'dashboard' && (props.showFilters !== false || !!editable);
+
 	return (
 		<div className="_rpDash" ref={rootRef}>
 			{mode === 'library' ? (
@@ -716,138 +781,94 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 					) : null}
 				</>
 			) : (
-				<div className="_rpBar">
+				// LZT-2824: a titled bar (a group page) is two rows that keep their shape at every
+				// width: the title with the actions, then the filters with Reset to defaults. Without
+				// a title the filters and the actions share one row and wrap as two blocks.
+				<div className={props.title ? '_rpBar _rpBarStack' : '_rpBar'}>
 					{props.title ? (
-						<div className="_rpTitle _rpPageTitle" title={props.title}>
-							{props.title}
+						<div className="_rpBarHead">
+							<div className="_rpTitle _rpPageTitle" title={props.title}>
+								{props.title}
+							</div>
+							{barActions}
 						</div>
 					) : null}
-					{props.showFilters !== false && mode === 'dashboard' ? (
-						<>
-							<label className="_rpLabel">
-								Period
-								<select
-									className="_rpSelect"
-									value={filters.period ?? ''}
-									onChange={e =>
-										setFilters(f => ({
-											...f,
-											period: (e.target.value || undefined) as
-												Period | undefined,
-										}))
-									}
-								>
-									<option value="">As each widget is set</option>
-									{PERIODS.map(p => (
-										<option key={p} value={p}>
-											{PERIOD_LABELS[p]}
-										</option>
-									))}
-								</select>
-							</label>
-							{filters.period === 'CUSTOM' ? (
+					{showFilterRow ? (
+						<div className="_rpBarFilters">
+							{props.showFilters !== false ? (
 								<>
 									<label className="_rpLabel">
-										From
-										<input
-											className="_rpInput"
-											type="date"
-											value={filters.from ?? ''}
+										Period
+										<select
+											className="_rpSelect"
+											value={filters.period ?? ''}
 											onChange={e =>
-												setFilters(f => ({ ...f, from: e.target.value }))
+												setFilters(f => ({
+													...f,
+													period: (e.target.value || undefined) as
+														Period | undefined,
+												}))
 											}
-										/>
+										>
+											<option value="">As each widget is set</option>
+											{PERIODS.map(p => (
+												<option key={p} value={p}>
+													{PERIOD_LABELS[p]}
+												</option>
+											))}
+										</select>
 									</label>
-									<label className="_rpLabel">
-										To
-										<input
-											className="_rpInput"
-											type="date"
-											value={filters.to ?? ''}
-											onChange={e =>
-												setFilters(f => ({ ...f, to: e.target.value }))
-											}
-										/>
-									</label>
+									{filters.period === 'CUSTOM' ? (
+										<>
+											<label className="_rpLabel">
+												From
+												<input
+													className="_rpInput"
+													type="date"
+													value={filters.from ?? ''}
+													onChange={e =>
+														setFilters(f => ({
+															...f,
+															from: e.target.value,
+														}))
+													}
+												/>
+											</label>
+											<label className="_rpLabel">
+												To
+												<input
+													className="_rpInput"
+													type="date"
+													value={filters.to ?? ''}
+													onChange={e =>
+														setFilters(f => ({
+															...f,
+															to: e.target.value,
+														}))
+													}
+												/>
+											</label>
+										</>
+									) : null}
+									{(catalog.quickFilters ?? []).map(f =>
+										valuesSpec(catalog, f) ? (
+											<MultiPick
+												key={f}
+												label={fieldLabel(catalog, f)}
+												values={filters.quick?.[f] ?? []}
+												loadOptions={loaders.get(f)!}
+												optionsKey={quickOptionsKey(
+													catalog,
+													f,
+													filters.quick,
+												)}
+												onChange={v => setQuick(f, v)}
+											/>
+										) : null,
+									)}
 								</>
 							) : null}
-							{(catalog.quickFilters ?? []).map(f =>
-								valuesSpec(catalog, f) ? (
-									<MultiPick
-										key={f}
-										label={fieldLabel(catalog, f)}
-										values={filters.quick?.[f] ?? []}
-										loadOptions={loaders.get(f)!}
-										optionsKey={quickOptionsKey(catalog, f, filters.quick)}
-										onChange={v => setQuick(f, v)}
-									/>
-								) : null,
-							)}
-						</>
-					) : null}
-					<div className="_rpSpacer" />
-					{mode === 'dashboard' && ordered.length ? (
-						<>
-							<button
-								type="button"
-								className="_rpBtn"
-								disabled={busy || !pdfFunction}
-								onClick={exportDashboardPdf}
-							>
-								<Icon name={busy ? 'fa-spinner fa-spin' : 'fa-file-pdf'} /> Export
-								PDF
-							</button>
-							<button type="button" className="_rpBtn" onClick={exportDashboardFile}>
-								<Icon name="fa-file-export" /> Export file
-							</button>
-						</>
-					) : null}
-					{editable ? (
-						<>
-							<input
-								ref={fileRef}
-								type="file"
-								accept=".json,application/json"
-								style={{ display: 'none' }}
-								onChange={e => {
-									const f = e.target.files?.[0];
-									e.target.value = '';
-									void pickFile(f);
-								}}
-							/>
-							<button
-								type="button"
-								className="_rpBtn"
-								onClick={() => fileRef.current?.click()}
-							>
-								<Icon name="fa-file-import" /> Import file
-							</button>
-						</>
-					) : null}
-					{editable ? (
-						<>
-							<button type="button" className="_rpBtn" onClick={() => openNew()}>
-								<Icon name="fa-plus" /> Add widget
-							</button>
-							{props.lockMode ? null : (
-								<button
-									type="button"
-									className="_rpBtn"
-									onClick={() =>
-										setMode(m => (m === 'dashboard' ? 'library' : 'dashboard'))
-									}
-								>
-									<Icon
-										name={
-											mode === 'dashboard'
-												? 'fa-book'
-												: 'fa-table-cells-large'
-										}
-									/>
-									{mode === 'dashboard' ? 'Library' : 'Dashboard'}
-								</button>
-							)}
-							{mode === 'dashboard' ? (
+							{editable ? (
 								confirmReset ? (
 									<span className="_rpRow" style={{ alignItems: 'center' }}>
 										<span className="_rpMuted">Reset to the app defaults?</span>
@@ -884,9 +905,9 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 									</button>
 								)
 							) : null}
-						</>
+						</div>
 					) : null}
-					{props.barTools}
+					{props.title ? null : barActions}
 				</div>
 			)}
 			{notice ? (
