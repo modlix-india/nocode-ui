@@ -108,6 +108,32 @@ describe('values that are not a file', () => {
 	});
 });
 
+describe('fileSelectorHasFile', () => {
+	const { fileSelectorHasFile } = jest.requireActual('../storedValue');
+
+	it('takes an upload response and a browsed url as a file', () => {
+		expect(fileSelectorHasFile(uploadResponse)).toBe(true);
+		expect(fileSelectorHasFile(PATH)).toBe(true);
+		expect(fileSelectorHasFile({ url: 'crumbco/', directory: true })).toBe(true);
+	});
+
+	// LZT-2852: a product made in AdZump carried a logo entry with a name and no
+	// url. It read as a file, so the field had no upload button and a dead bin.
+	it.each([
+		undefined,
+		null,
+		'',
+		'   ',
+		{},
+		{ name: 'logo.png' },
+		{ url: '' },
+		{ url: null, name: 'logo.png' },
+		{ url: 42 },
+	])('reads %p as no file', value => {
+		expect(fileSelectorHasFile(value)).toBe(false);
+	});
+});
+
 describe('fileDeleteUrl', () => {
 	const { fileDeleteUrl } = jest.requireActual('../storedValue');
 
