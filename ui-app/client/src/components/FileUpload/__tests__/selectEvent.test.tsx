@@ -124,6 +124,64 @@ test('a file refused as too big does not run the select event', async () => {
 	expect(messages[0]).toContain('big.mp4');
 });
 
+// LZT-2865: a small MP4 whose only video track uses `codec`.
+const mp4 = (name: string, codec: string) => {
+	const ascii = (s: string) => Array.from(s).map(c => c.charCodeAt(0));
+	const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+	const box = (type: string, ...body: number[][]): number[] => {
+		const inner = body.flat();
+		return [...u32(8 + inner.length), ...ascii(type), ...inner];
+	};
+	const bytes = [
+		...box('ftyp', ascii('isom'), u32(0)),
+		...box(
+			'moov',
+			box(
+				'trak',
+				box(
+					'mdia',
+					box('hdlr', u32(0), u32(0), ascii('vide'), u32(0)),
+					box('minf', box('stbl', box('stsd', u32(0), u32(1), box(codec, u32(0))))),
+				),
+			),
+		),
+	];
+	return new File([new Uint8Array(bytes)], name, { type: 'video/mp4' });
+};
+
+const pick = async (f: File) => {
+	const input = host.querySelector('input[type="file"]') as HTMLInputElement;
+	Object.defineProperty(input, 'files', { value: fileList(f) });
+	await act(async () => {
+		input.dispatchEvent(new Event('change', { bubbles: true }));
+	});
+	await flush();
+	await flush();
+};
+
+test('with videoCodecs set, an MP4 in another codec is refused before it is bound', async () => {
+	properties = { ...properties, videoCodecs: 'avc1, avc3, mp4a' };
+	render();
+	await pick(mp4('hevc.mp4', 'hvc1'));
+	expect(calls).toEqual([]);
+	expect(messages[0]).toContain('hevc.mp4');
+	expect(messages[0]).toContain('H.265 (HEVC)');
+});
+
+test('with videoCodecs set, an H.264 MP4 is bound and runs the select event', async () => {
+	properties = { ...properties, videoCodecs: 'avc1, avc3, mp4a' };
+	render();
+	await pick(mp4('ok.mp4', 'avc1'));
+	expect(calls).toEqual(['set Page.file', 'event sees ok.mp4']);
+	expect(messages).toEqual([]);
+});
+
+test('without videoCodecs no video is read: an HEVC MP4 is bound as before', async () => {
+	render();
+	await pick(mp4('hevc.mp4', 'hvc1'));
+	expect(calls).toEqual(['set Page.file', 'event sees hevc.mp4']);
+});
+
 test('the button look is opt-in: the theme button by default, the small outlined one when asked', () => {
 	render();
 	const comp = host.querySelector('.compFileUpload') as HTMLElement;

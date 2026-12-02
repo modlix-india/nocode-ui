@@ -20,6 +20,7 @@ import { SubHelperComponent } from '../HelperComponents/SubHelperComponent';
 import { MESSAGE_TYPE, addMessage } from '../../App/Messages/Messages';
 import { ToArray } from '../../util/csvUtil';
 import binaryToBase64Encode from '../../util/binaryToBase64Encode';
+import { isMp4Video, parseCodecList, readMp4Tracks, videoRefusal } from './mp4Codecs';
 
 const icon1 = (computedStyles: any, def: ComponentDefinition) => (
 	<div className="_uploadIcon _upload_icon_1" style={computedStyles.icon ?? {}}>
@@ -82,6 +83,7 @@ function FileUpload(props: Readonly<ComponentProps>) {
 			isMultiple,
 			readOnly,
 			maxFileSize,
+			videoCodecs,
 			onSelectEvent,
 			validation,
 			uploadType,
@@ -210,6 +212,18 @@ function FileUpload(props: Readonly<ComponentProps>) {
 						props.context.pageName,
 					);
 				});
+				return false;
+			}
+		}
+
+		// Opt-in (LZT-2865): an MP4 or 3GP video with a codec outside `videoCodecs` is refused here,
+		// before anything is sent, rather than failing later where the file goes.
+		const allowedCodecs = parseCodecList(videoCodecs);
+		if (allowedCodecs.length) {
+			for (const file of Array.from(files).filter(isMp4Video)) {
+				const refusal = videoRefusal(file.name, await readMp4Tracks(file), allowedCodecs);
+				if (!refusal) continue;
+				addMessage(MESSAGE_TYPE.ERROR, refusal, true, props.context.pageName);
 				return false;
 			}
 		}
