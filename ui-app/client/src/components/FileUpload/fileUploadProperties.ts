@@ -207,6 +207,14 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		defaultValue: '1000000',
 	},
 	{
+		name: 'videoCodecs',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Allowed video codecs (MP4 and 3GP)',
+		group: ComponentPropertyGroup.ADVANCED,
+		description:
+			'Comma separated codec names from the file, for example "avc1, avc3, mp4a" (H.264 video with AAC audio, what WhatsApp takes). When set, an MP4 or 3GP video using any other codec, or with no video in it, is refused when picked. Empty: no check.',
+	},
+	{
 		name: 'options',
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'Upload File types',
