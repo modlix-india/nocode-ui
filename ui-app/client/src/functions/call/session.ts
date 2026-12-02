@@ -30,6 +30,12 @@ import {
  * Hangup to it over a BroadcastChannel. When the owner tab closes, a follower takes over the sign
  * in. A browser without Web Locks or BroadcastChannel keeps the old one tab behaviour.
  *
+ * Phone tab (LZT-2869): a page can ask its tab never to start the phone (`phoneTab: 'never'`, a
+ * deal page), so the phone lives in a light tab and deal tabs only control it. A tab whose phone
+ * tab is frozen (or gone) takes the phone with the Web Locks steal when the agent asks ("Use this
+ * tab") or places a call; the frozen tab, if it runs again, finds its lock gone, signs its phone
+ * out and follows.
+ *
  * A full reload cannot keep a WebRTC call: the owner warns before unload while a call is up, ends
  * the call on the way out (so the customer is not left on a silent line), and the reloaded tab
  * shows that call as ended (`endReason: 'pageClosed'`) instead of a stale "in call".
@@ -95,8 +101,8 @@ export const TAB_HERE_MS = 30000;
 /** localStorage flag for support: 'off' turns tab health off in this browser. */
 export const TAB_HEALTH_KEY = 'modlix.call.tabHealth';
 /**
- * LZT-2762 step 2 (resign and take over), behind tab health and its own flag: 'on' in this
- * browser's localStorage turns it on while it is being tested; 'off' always turns it off.
+ * LZT-2762 step 2 (resign and take over) and LZT-2869 (take the phone from a frozen tab), behind
+ * tab health. On by default since LZT-2869; 'off' in this browser's localStorage turns it off.
  */
 export const TAKEOVER_KEY = 'modlix.call.takeover';
 /** The phone tab gives the phone up when it has been signed out, dropped or stuck connecting this long. */
@@ -128,6 +134,8 @@ interface Health {
 	placeTimer?: ReturnType<typeof setTimeout>;
 	repairing?: boolean;
 	resigning?: boolean;
+	/** LZT-2869: this tab is taking the phone from a frozen tab (stealPhone). */
+	stealing?: boolean;
 	// follower side
 	askTimer?: ReturnType<typeof setTimeout>;
 	lastAt: number;
@@ -178,6 +186,8 @@ interface Session {
 	sdkFirst?: boolean;
 	/** LZT-2762: tab health is on for this session (see applyTabHealth). */
 	tabHealth?: boolean;
+	/** LZT-2869: the page's `phoneTab`; 'never' tabs do not start the phone (see neverPhone). */
+	phoneWish?: 'prefer' | 'never';
 	health?: Health;
 	/** How many times this tab gave the phone up without it staying up since (RESIGN_MAX). */
 	resigns?: number;
@@ -646,8 +656,9 @@ export async function expectOutbound(on = true, callLogId?: string): Promise<Cal
 	// call on a new phone or after a one-time permission ran out was never answered. Not awaited:
 	// the call is placed meanwhile; a refused microphone still fails the answer as before.
 	if (on) ensureMicrophone().catch(() => undefined);
+	// A dead phone tab may be replaced by this one meanwhile (LZT-2869): then it places here.
+	if (session.role === 'follower' && on && session.tabHealth) await ensureOwnerReady(session);
 	if (session.role === 'follower') {
-		if (on && session.tabHealth) await ensureOwnerReady(session);
 		await toOwner(session, 'expect', { on }, expectTimeout(session));
 		return session.state;
 	}
@@ -809,6 +820,18 @@ function onTabMessage(session: Session, m: any) {
 		}
 	}
 	if (session.role === 'owner') {
+		if (m.t === 'stolen' && m.tab !== TAB_ID) {
+			// LZT-2869: another tab took the phone's lock; the lock's own notice may come later.
+			void lockLost(session);
+			return;
+		}
+		if (m.t === 'stoodDown') {
+			// LZT-2869: the tab the phone was taken from signed its phone out just now, which may
+			// have dropped this tab's sign in at the provider: sign in again while no call is up.
+			if (session.tabHealth && !IN_CALL.has(session.state.status) && !session.state.away)
+				void repairSignIn(session);
+			return;
+		}
 		if (m.t === 'hello') {
 			session.channel?.post({ t: 'state', state: duplicate(session.state) });
 			if (live) session.channel?.post({ t: 'live', live: duplicate(live) });
@@ -935,7 +958,8 @@ function closeTabs(session: Session) {
  * channel and answers a `ping` from its message handler (message handlers are not throttled in a
  * hidden tab, timers are). A follower that hears nothing for OWNER_QUIET_MS pings; no pong in
  * OWNER_PONG_MS means the owner is stale. A click to call from a follower probes first and never
- * places a call against a stale or signed out owner. Nothing here takes the lock from an owner.
+ * places a call against a stale or signed out owner; a stale one has its lock taken (LZT-2869,
+ * stealPhone) and the call is placed from this tab.
  * Off unless Connect gets `tabHealth` true, and off in a browser with the TAB_HEALTH_KEY flag.
  */
 
@@ -1215,6 +1239,9 @@ async function ensureOwnerReady(session: Session) {
 	const r = await probeOwner(session);
 	if (r === 'ok') return;
 	bufferNote(describe(session, `probeFailed:${r}`));
+	// LZT-2869: no tab answers for the phone (frozen, or none): this tab takes it and places the
+	// call itself.
+	if (r === 'stale' && (await stealPhone(session, 'probe'))) return;
 	if (r === 'notSignedIn')
 		toOwner(session, 'repair', {}, RELAY_TIMEOUT_EXPECT_MS).catch(() => undefined);
 	throw new CallError(r === 'stale' ? OWNER_DEAD_MESSAGE : OWNER_NOT_SIGNED_MESSAGE);
@@ -1224,11 +1251,113 @@ async function ensureOwnerReady(session: Session) {
 
 function takeoverOn(): boolean {
 	try {
-		const v = localStore()?.getItem(TAKEOVER_KEY);
-		return v === 'on';
+		return localStore()?.getItem(TAKEOVER_KEY) !== 'off';
 	} catch {
-		return false;
+		return true;
 	}
+}
+
+/**
+ * LZT-2869: this tab never starts the phone by itself (a deal page: heavy, often slow or closed).
+ * Only with tab health, takeover and a browser that can steal a lock: then a click to call or
+ * "Use this tab" can still take the phone here when no other tab has a working one. Without them
+ * the tab behaves as before, so it can never be left with no way to get a phone.
+ */
+function neverPhone(session: Session): boolean {
+	return (
+		session.phoneWish === 'never' &&
+		!!session.tabHealth &&
+		takeoverOn() &&
+		!!getTabSync()?.steal
+	);
+}
+
+/** A follower queues for the phone's lock, unless it never starts the phone (LZT-2869). */
+function queueForPhone(session: Session) {
+	const tabs = getTabSync();
+	session.cancelWait = undefined;
+	if (!tabs || !session.lockName || active !== session || session.role !== 'follower') return;
+	if (neverPhone(session)) return;
+	session.cancelWait = tabs.waitLead(
+		session.lockName,
+		() => takeOver(session),
+		() => void lockLost(session),
+	);
+}
+
+/**
+ * A Connect again in the same tab (another page of the site) may change whether the tab starts
+ * the phone. A follower starts or stops queueing; a tab that holds the phone keeps it.
+ */
+function applyPhoneWish(session: Session, options: ConnectOptions) {
+	if (options.phoneTab === undefined) return;
+	const wish = options.phoneTab === 'never' ? 'never' : 'prefer';
+	if (wish === (session.phoneWish ?? 'prefer')) return;
+	session.phoneWish = wish;
+	if (session.role !== 'follower' || session.health?.stealing) return;
+	if (neverPhone(session)) {
+		session.cancelWait?.();
+		session.cancelWait = undefined;
+	} else if (!session.cancelWait) queueForPhone(session);
+}
+
+/**
+ * LZT-2869: takes the phone from a tab that does not answer (frozen, or busy past the probe) with
+ * the Web Locks steal, and signs it in here. That tab, when it runs again, finds its lock gone and
+ * steps down (lockLost). Never while this tab shows a call up in the other tab: the newest sign in
+ * would drop it. True when this tab holds a signed in phone after it.
+ */
+async function stealPhone(session: Session, why: string): Promise<boolean> {
+	const tabs = getTabSync();
+	const h = session.health;
+	if (!tabs?.steal || !session.lockName || !h || !takeoverOn()) return false;
+	if (active !== session || session.role !== 'follower' || h.stealing) return false;
+	if (IN_CALL.has(session.state.status)) return false;
+	h.stealing = true;
+	try {
+		bufferNote(describe(session, `steal:${why}`));
+		session.cancelWait?.();
+		session.cancelWait = undefined;
+		const lockName = session.lockName;
+		const got = await tabs.steal(lockName, () => void lockLost(session));
+		if (!got) return false;
+		if (active !== session || session.role !== 'follower') {
+			tabs.release(lockName);
+			return false;
+		}
+		session.channel?.post({ t: 'stolen', tab: TAB_ID });
+		askAnswered(session);
+		await becomeOwner(session);
+		// becomeOwner changed the role (TypeScript keeps the narrowing from above).
+		return (
+			active === session &&
+			(session.role as Role) === 'owner' &&
+			SIGNED.has(session.state.status)
+		);
+	} finally {
+		h.stealing = false;
+	}
+}
+
+/**
+ * LZT-2869: another tab took this tab's phone lock (it found this tab frozen). The phone here is
+ * signed out, so its SDK never signs in again over the new phone, and this tab follows that one.
+ */
+async function lockLost(session: Session) {
+	if (active !== session || session.role !== 'owner') return;
+	bufferNote(describe(session, 'lockLost'));
+	if (session.health) stopTimers(session.health);
+	const adapter = session.adapter;
+	session.adapter = undefined;
+	session.role = 'follower';
+	session.state = { status: 'registering', muted: false, otherTab: true };
+	if (session.tabHealth) startFollowerHealth(session);
+	show(session);
+	await release(adapter);
+	if (active !== session || session.role !== 'follower') return;
+	session.channel?.post({ t: 'stoodDown', tab: TAB_ID });
+	session.channel?.post({ t: 'hello' });
+	queueForPhone(session);
 }
 
 /**
@@ -1293,8 +1422,7 @@ async function resign(session: Session, why: string) {
 	show(session);
 	const wait = RESIGN_REQUEUE_MS[Math.min(tries, RESIGN_REQUEUE_MS.length - 1)];
 	const timer = setTimeout(() => {
-		if (active === session && session.role === 'follower')
-			session.cancelWait = tabs.waitLead(lockName, () => takeOver(session));
+		queueForPhone(session);
 		session.channel?.post({ t: 'hello' });
 	}, wait);
 	session.cancelWait = () => clearTimeout(timer);
@@ -1309,16 +1437,21 @@ function useThisTab(session: Session) {
 	h.askTimer = setTimeout(() => {
 		h.askTimer = undefined;
 		if (active !== session || session.role !== 'follower') return;
-		// The tab did not answer: it is frozen, and its lock cannot be taken without a second phone.
+		// The tab did not answer: it is frozen (or there is no phone tab at all). Its lock is taken
+		// (LZT-2869); only where that cannot be done is the agent told to close that tab.
 		bufferNote(describe(session, 'useThisTab:noAnswer'));
-		session.state = { ...session.state, error: OWNER_DEAD_MESSAGE };
-		show(session);
+		void stealPhone(session, 'useThisTab').then(ok => {
+			if (ok || active !== session || session.role !== 'follower') return;
+			session.state = { ...session.state, error: OWNER_DEAD_MESSAGE };
+			show(session);
+		});
 	}, USE_THIS_TAB_WAIT_MS);
 }
 
 /**
- * For a button that says "Use this tab": asks the tab holding the phone to give it up. Nothing
- * happens in the tab that holds the phone, when the flag is off or tab health is off.
+ * For a button that says "Use this tab": asks the tab holding the phone to give it up, and takes
+ * it when that tab does not answer (LZT-2869). Nothing happens in the tab that holds the phone,
+ * when takeover is off or tab health is off.
  */
 export function useThisPhone(): boolean {
 	const session = active;
@@ -1495,10 +1628,7 @@ function stepBack(session: Session) {
 	if (active !== session || !session.lockName || !tabs) return;
 	const lockName = session.lockName;
 	tabs.release(lockName);
-	const timer = setTimeout(() => {
-		if (active === session && session.role === 'follower')
-			session.cancelWait = tabs.waitLead(lockName, () => takeOver(session));
-	}, STEP_BACK_MS);
+	const timer = setTimeout(() => queueForPhone(session), STEP_BACK_MS);
 	session.cancelWait = () => clearTimeout(timer);
 }
 
@@ -1515,6 +1645,11 @@ async function takeOver(session: Session) {
 	if (IN_CALL.has(session.state.status) && (await ownerAnswers(session)))
 		return stepBack(session);
 	if (active !== session || session.role !== 'follower') return;
+	await becomeOwner(session);
+}
+
+/** This follower holds the phone's lock now: it signs in and holds calls from now on. */
+async function becomeOwner(session: Session) {
 	const { otherTab, ...rest } = session.state;
 	// This tab holds the call now and plays its sounds itself.
 	if (rest.soundTab === TAB_ID) rest.soundTab = undefined;
@@ -1729,6 +1864,13 @@ export interface ConnectOptions {
 	tabHealth?: boolean;
 	/** `Namespace.name` of the function that stores a diagnostics note on a call row. */
 	noteFunction?: string;
+	/**
+	 * LZT-2869: `never` for a page that should only control the phone (a deal page): the tab does
+	 * not take the phone when it opens or when the phone's tab closes, only when the agent asks
+	 * ("Use this tab", Connect again) or places a call and no other tab has a working phone. Needs
+	 * `tabHealth`; without it the tab behaves as `prefer`. Absent or `prefer`: as before.
+	 */
+	phoneTab?: 'prefer' | 'never';
 }
 
 let authStop: (() => void) | undefined;
@@ -1784,6 +1926,7 @@ export async function connect(
 		const session = active;
 		session.sdkFirst = options.sdkFirst === true;
 		applyTabHealth(session, options);
+		applyPhoneWish(session, options);
 		if (session.tabHealth) retryIfStuck(session);
 		const displayPath = options.displayPath?.trim() ?? '';
 		if (
@@ -1826,6 +1969,7 @@ export async function connect(
 		source,
 		factory,
 		...(options.sdkFirst === true ? { sdkFirst: true } : {}),
+		...(options.phoneTab === 'never' ? { phoneWish: 'never' as const } : {}),
 	};
 	active = session;
 	watchAuth();
@@ -1835,7 +1979,14 @@ export async function connect(
 	if (!tabs) applyTabHealth(session, options);
 	if (tabs) {
 		const lockName = `modlix.call.${session.provider}`;
-		const lead = await tabs.tryLead(lockName);
+		// LZT-2869: a tab that never starts the phone (a deal page) does not try for the lock.
+		const never =
+			options.phoneTab === 'never' &&
+			options.tabHealth === true &&
+			!tabHealthOff() &&
+			takeoverOn() &&
+			!!tabs.steal;
+		const lead = never ? false : await tabs.tryLead(lockName, () => void lockLost(session));
 		if (active !== session) {
 			if (lead) tabs.release(lockName);
 			throw new CallError('Replaced by a newer Connect.');
@@ -1867,7 +2018,7 @@ export async function connect(
 				};
 			show(session);
 			restoreLost(session);
-			session.cancelWait = tabs.waitLead(lockName, () => takeOver(session));
+			queueForPhone(session);
 			return session.state;
 		}
 	}
@@ -2547,8 +2698,15 @@ export async function sound(opts: SoundOptions): Promise<CallState> {
 	if (opts.unlock) {
 		const ok = await sounds.unlock();
 		const s = active;
-		// This tab can play and the call tab cannot: the call's sounds move here.
-		if (ok && s?.role === 'follower' && s.state.audioBlocked && s.state.soundTab !== TAB_ID)
+		// This tab can play and the call tab cannot: the call's sounds move here. Never to a tab
+		// that does not start the phone (LZT-2869): the ring stays with the phone's tab.
+		if (
+			ok &&
+			s?.role === 'follower' &&
+			s.state.audioBlocked &&
+			s.state.soundTab !== TAB_ID &&
+			!neverPhone(s)
+		)
 			toOwner(s, 'soundHere', { tab: TAB_ID }).catch(() => undefined);
 	}
 	if (opts.preview) await sounds.previewTone(opts.preview as Tone | 'stop');

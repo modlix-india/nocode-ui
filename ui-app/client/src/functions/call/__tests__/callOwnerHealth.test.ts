@@ -200,6 +200,8 @@ beforeEach(async () => {
 		value: { getItem: () => null, setItem() {}, removeItem() {} },
 	});
 	window.localStorage.clear();
+	// Tab health alone: takeover (on by default since LZT-2869) is tested in callResign.test.ts.
+	window.localStorage.setItem('modlix.call.takeover', 'off');
 	tabs = new FakeTabs();
 	a = loadTab('A', tabs);
 	await connect(a);
