@@ -140,6 +140,8 @@ export interface ReportWidgetViewProps {
 	importError?: string;
 	/** A small read only preview (the report list's cards): the result only, no header or menus. */
 	mini?: boolean;
+	/** How the numbers are worked out (the app default's help): an info button shows it. */
+	help?: string;
 }
 
 export interface WidgetExportApi {
@@ -161,7 +163,16 @@ interface RunState {
 	error?: ReportErrorBody;
 }
 
-type Popover = 'type' | 'menu' | undefined;
+type Popover = 'type' | 'menu' | 'help' | undefined;
+
+/** Help text as paragraphs (split on blank lines); single line breaks are kept by the style. */
+export function helpParagraphs(help: string | undefined): string[] {
+	return (help ?? '')
+		.replace(/\r\n?/g, '\n')
+		.split(/\n\s*\n/)
+		.map(p => p.trim())
+		.filter(Boolean);
+}
 
 export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const { transport, runFunction, catalog, spec, editable, dashboard } = props;
@@ -484,6 +495,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	};
 
 	const title = props.name || view.title || 'Report';
+	const helpText = useMemo(() => helpParagraphs(props.help), [props.help]);
 	// The crumbs name the level the widget started at, so they read the spec before the drill.
 	const crumbs = drillCrumbs({ ...spec, view: baseView }, steps, catalog);
 	const subtitle = [
@@ -722,6 +734,14 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						</div>
 						{props.isNew ? <span className="_rpBadge">New</span> : null}
 						<div ref={menuRef} style={{ display: 'flex', alignItems: 'center' }}>
+							{helpText.length ? (
+								<IconButton
+									icon="fa-circle-info"
+									label="How this is calculated"
+									on={pop === 'help'}
+									onClick={() => setPop(p => (p === 'help' ? undefined : 'help'))}
+								/>
+							) : null}
 							<IconButton
 								icon="fa-chart-simple"
 								label="Chart type"
@@ -749,6 +769,23 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 								on={pop === 'menu'}
 								onClick={() => setPop(p => (p === 'menu' ? undefined : 'menu'))}
 							/>
+							{pop === 'help' ? (
+								<Pop
+									anchor={menuRef.current}
+									align="right"
+									popRef={popRef}
+									role="dialog"
+									label={`How ${title} is calculated`}
+									className="_rpHelpPop"
+								>
+									<div className="_rpHelpTitle">How this is calculated</div>
+									{helpText.map((p, i) => (
+										<p key={i} className="_rpHelpText">
+											{p}
+										</p>
+									))}
+								</Pop>
+							) : null}
 							{pop === 'type' ? (
 								<Pop anchor={menuRef.current} align="right" popRef={popRef}>
 									<ChartTypePicker
