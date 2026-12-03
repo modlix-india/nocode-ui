@@ -843,6 +843,32 @@ export default function PromptStyle({
 			white-space: normal;
 		}
 
+		/*
+		 * Edit on the user's own message: beside the bubble on its left, shown on
+		 * hover or keyboard focus so a chat at rest stays clean. Always shown
+		 * where there is no hover (phones).
+		 */
+		${PREFIX} ._promptMessage._user ._editMessageButton {
+			position: absolute;
+			right: 100%;
+			top: 50%;
+			transform: translateY(-50%);
+			margin-right: 6px;
+			opacity: 0;
+			transition: opacity 0.15s, background 0.15s, color 0.15s;
+		}
+
+		${PREFIX} ._promptMessage._user:hover ._editMessageButton,
+		${PREFIX} ._promptMessage._user ._editMessageButton:focus-visible {
+			opacity: 1;
+		}
+
+		@media (hover: none) {
+			${PREFIX} ._promptMessage._user ._editMessageButton {
+				opacity: 1;
+			}
+		}
+
 		/* ─── Assistant message ─── */
 		${PREFIX} ._promptMessage._assistant {
 			display: flex;
