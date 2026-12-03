@@ -194,6 +194,10 @@ export function reportCss(prefix: string): string {
 	${P} ._rpMenuItem._rpNoData { color: var(--rp-muted); }
 	${P} ._rpMenuItem._rpNoData small { flex-shrink: 0; white-space: nowrap; }
 	${P} ._rpMenuSep { height: 1px; margin: 4px 0; background: var(--rp-border); }
+	${P} ._rpHelpPop { width: min(360px, calc(100vw - 32px)); padding: 10px 14px 12px; }
+	${P} ._rpHelpTitle { font-weight: 600; margin-bottom: 6px; }
+	${P} ._rpHelpText { margin: 0 0 8px; white-space: pre-line; font: var(--rp-small-font); line-height: 1.5; }
+	${P} ._rpHelpText:last-child { margin-bottom: 0; }
 	${P} ._rpTypes { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 4px; width: min(360px, calc(100vw - 48px)); }
 	${P} ._rpType { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; cursor: pointer; font: var(--rp-small-font); text-align: center; }
 	${P} ._rpType i { font-size: 16px; color: var(--rp-accent); }

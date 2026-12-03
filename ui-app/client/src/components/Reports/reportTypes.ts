@@ -476,6 +476,11 @@ export interface CatalogDefault {
 	markLink?: CatalogLink;
 	/** The app group this default seeds (CONTRACT 9); missing = "dashboard". */
 	group?: string;
+	/**
+	 * How the widget's numbers are worked out, shown behind the info button on the widget.
+	 * Plain text; a blank line starts a new paragraph, a line break starts a new line.
+	 */
+	help?: string;
 }
 
 /** An app report group (CONTRACT 9). */

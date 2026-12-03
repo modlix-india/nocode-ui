@@ -384,6 +384,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 				catalog={catalog}
 				spec={r.spec}
 				name={r.name}
+				help={r.help}
 				refreshMin={r.refreshMin}
 				editable={editable}
 				dashboard={dashFilters}

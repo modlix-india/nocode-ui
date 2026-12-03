@@ -220,6 +220,31 @@ export interface ResolvedWidget {
 	defaultId?: string;
 	/** An unedited default (follows the app's spec). */
 	byReference: boolean;
+	/** The app's explanation of how the numbers are worked out (CatalogDefault.help). */
+	help?: string;
+}
+
+/** The parts of a spec that decide what is counted (not how it is drawn or which period). */
+function dataKey(spec: ReportSpec | undefined): string {
+	if (!spec) return '';
+	const { source, segment, measures, derived, groupBy } = spec;
+	return JSON.stringify({ source, segment, measures, derived, groupBy });
+}
+
+/**
+ * A default's help text for a widget: always for an unedited default; for an edited one only
+ * while it still counts the same data (a new chart type, look or period keeps it, other
+ * measures or grouping drop it, since the text would no longer be true).
+ */
+export function helpFor(
+	d: CatalogDefault | undefined,
+	spec: ReportSpec | undefined,
+	byReference: boolean,
+): string | undefined {
+	const help = typeof d?.help === 'string' ? d.help.trim() : '';
+	if (!help) return undefined;
+	if (byReference || dataKey(spec) === dataKey(d!.spec)) return help;
+	return undefined;
 }
 
 export function resolveWidget(
@@ -232,6 +257,7 @@ export function resolveWidget(
 	if (w.defaultId && !w.edited) {
 		const d = defaultById(catalog, w.defaultId);
 		if (!d) return catalog ? undefined : w.spec ? base(w, false) : undefined;
+		const help = helpFor(d, d.spec, true);
 		return {
 			id,
 			name: d.name,
@@ -239,12 +265,14 @@ export function resolveWidget(
 			refreshMin: w.refreshMin ?? 0,
 			defaultId: d.id,
 			byReference: true,
+			...(help ? { help } : {}),
 		};
 	}
 	if (!w.spec) return undefined;
 	return base(w, false);
 
 	function base(sw: SavedWidget, byReference: boolean): ResolvedWidget {
+		const help = helpFor(defaultById(catalog, sw.defaultId), sw.spec, byReference);
 		return {
 			id,
 			name: sw.name,
@@ -252,6 +280,7 @@ export function resolveWidget(
 			refreshMin: sw.refreshMin ?? 0,
 			defaultId: sw.defaultId,
 			byReference,
+			...(help ? { help } : {}),
 		};
 	}
 }
