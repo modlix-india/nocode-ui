@@ -1164,6 +1164,8 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 			microphoneIcon = 'fa fa-microphone',
 			microphoneActiveIcon = 'fa fa-stop',
 			enableFeedback = true,
+			enableEditMessage = true,
+			editMessageIcon = 'fa fa-pen',
 			thumbsUpIcon = 'fa fa-thumbs-up',
 			thumbsDownIcon = 'fa fa-thumbs-down',
 			quickActionLayout = '_list',
@@ -4073,6 +4075,12 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 											onFeedback={handleFeedback}
 											thumbsUpIcon={thumbsUpIcon}
 											thumbsDownIcon={thumbsDownIcon}
+											onEdit={
+												enableEditMessage && !readOnly
+													? seedChatInput
+													: undefined
+											}
+											editIcon={editMessageIcon}
 											footer={
 												msg.suggestions && (
 													<SuggestionButtons
