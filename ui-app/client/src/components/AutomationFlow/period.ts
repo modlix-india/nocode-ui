@@ -65,6 +65,21 @@ export function toPeriod(amount: number, unit: PeriodUnit): string {
 }
 
 /**
+ * The whole number typed in a wait's amount box, or undefined when it is not a
+ * wait at all: empty, not a number, or below 1. A zero wait ("P0D") is no length
+ * of time, so the server refuses it and the run would stop there (LZT-2874).
+ */
+export function periodAmount(text: string | number | undefined | null): number | undefined {
+	const s = String(text ?? '').trim();
+	if (!s) return undefined;
+	const n = Math.round(Number(s));
+	return Number.isFinite(n) && n >= 1 ? n : undefined;
+}
+
+/** What the wait panel says under an amount that is not a wait. */
+export const PERIOD_TOO_SHORT = 'Enter 1 or more. To go on without waiting, remove this step.';
+
+/**
  * A period as the one number and unit the wait panel edits. Picks the largest
  * unit that holds it exactly, so "P2D" is 2 days and "PT90M" is 90 minutes.
  */
