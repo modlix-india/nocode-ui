@@ -1,7 +1,7 @@
 import { AutomationDoc } from '../automationTypes';
 import { canEndAt, canMove, insertAt, moveNode, nextKey, removeNode, updateNode } from '../editOps';
 import { BranchItem, CardItem, FlowItem, GotoItem, layoutAutomation, Seq } from '../layout';
-import { fromPeriod, parsePeriod, periodToWords, toPeriod } from '../period';
+import { fromPeriod, parsePeriod, periodAmount, periodToWords, toPeriod } from '../period';
 import { cardRun, issuesByNode, runView, runWords } from '../runState';
 import { sampleCatalog, sampleDoc, sampleRun } from '../sampleAutomation';
 import {
@@ -50,6 +50,19 @@ describe('period', () => {
 		expect(fromPeriod('PT90M')).toEqual({ amount: 90, unit: 'minutes' });
 		expect(fromPeriod('PT3H')).toEqual({ amount: 3, unit: 'hours' });
 		expect(fromPeriod(undefined)).toEqual({ amount: 1, unit: 'days' });
+	});
+
+	it('takes only an amount of 1 or more as a wait (LZT-2874)', () => {
+		expect(periodAmount('3')).toBe(3);
+		expect(periodAmount('1')).toBe(1);
+		expect(periodAmount('2.4')).toBe(2);
+		expect(periodAmount('0')).toBeUndefined();
+		expect(periodAmount('00')).toBeUndefined();
+		expect(periodAmount('')).toBeUndefined();
+		expect(periodAmount('  ')).toBeUndefined();
+		expect(periodAmount('-2')).toBeUndefined();
+		expect(periodAmount('0.4')).toBeUndefined();
+		expect(periodAmount('abc')).toBeUndefined();
 	});
 });
 
