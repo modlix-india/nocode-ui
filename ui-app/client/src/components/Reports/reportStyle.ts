@@ -169,10 +169,14 @@ export function reportCss(prefix: string): string {
 	@container rpkpi (max-height: 104px) {
 		${P} ._rpKpiIn { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: center; }
 		${P} ._rpKpiIn > *, ${P} ._rpKpiCmp > ._rpKpiPeriods { grid-column: 1 / -1; min-width: 0; }
-		${P} ._rpKpiIn > ._rpKpiValue { grid-column: 1; }
+		${P} ._rpKpiIn > ._rpKpiValue { grid-column: 1; line-height: 1.15; }
 		${P} ._rpKpiIn > ._rpKpiCmp { display: contents; }
 		${P} ._rpKpiCmp > ._rpDelta { grid-column: 2; grid-row: 1; justify-self: start; align-self: center; white-space: nowrap; }
 		${P} ._rpKpiIn > ._rpMuted, ${P} ._rpKpiCmp > ._rpKpiPeriods { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	}
+	/* A phone tile (180px with the move arrows) leaves about 68px: the lines close up. */
+	@container rpkpi (max-height: 72px) {
+		${P} ._rpKpiIn { row-gap: 0; }
 	}
 	${P} ._rpGauge { position: relative; flex: 1; min-height: 80px; display: flex; flex-direction: column; }
 	${P} ._rpGaugeValue { position: absolute; left: 0; right: 0; bottom: 8%; text-align: center; font: var(--rp-title-font); font-weight: 700; pointer-events: none; }
