@@ -159,6 +159,7 @@ function Card({
 		<>
 			<span className="_afVerb">{card.verb}</span>
 			<span className="_afBody">
+				{card.title && <span className="_afTitle">{card.title}</span>}
 				<Sentence card={card} />
 				{card.detail && <span className="_afDetail">{card.detail}</span>}
 				{(r || errors?.length || warnings?.length || ctx.changed.has(nodeKey)) && (
@@ -193,7 +194,7 @@ function Card({
 					type="button"
 					className="_afCardMain"
 					aria-pressed={ctx.mode === 'edit' ? selected : undefined}
-					aria-label={plain}
+					aria-label={card.title ? `${card.title}: ${plain}` : plain}
 					onClick={() => ctx.onCardClick?.(nodeKey, plain)}
 				>
 					{body}

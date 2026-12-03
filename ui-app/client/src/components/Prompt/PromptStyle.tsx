@@ -843,6 +843,32 @@ export default function PromptStyle({
 			white-space: normal;
 		}
 
+		/*
+		 * Edit on the user's own message: beside the bubble on its left, shown on
+		 * hover or keyboard focus so a chat at rest stays clean. Always shown
+		 * where there is no hover (phones).
+		 */
+		${PREFIX} ._promptMessage._user ._editMessageButton {
+			position: absolute;
+			right: 100%;
+			top: 50%;
+			transform: translateY(-50%);
+			margin-right: 6px;
+			opacity: 0;
+			transition: opacity 0.15s, background 0.15s, color 0.15s;
+		}
+
+		${PREFIX} ._promptMessage._user:hover ._editMessageButton,
+		${PREFIX} ._promptMessage._user ._editMessageButton:focus-visible {
+			opacity: 1;
+		}
+
+		@media (hover: none) {
+			${PREFIX} ._promptMessage._user ._editMessageButton {
+				opacity: 1;
+			}
+		}
+
 		/* ─── Assistant message ─── */
 		${PREFIX} ._promptMessage._assistant {
 			display: flex;
@@ -1775,9 +1801,11 @@ export default function PromptStyle({
 		}
 
 		/* ─── Craft Panel (side panel) ─── */
+		/* Chat and panel split 60/40 what the chats list leaves. A 60% and 40%
+		   basis is of the whole row, so with the 260px list open the row overflowed
+		   and the root's overflow:hidden cut the panel's right side (LZT-2890). */
 		${PREFIX} ._promptMain._hasCraft {
-			flex: 0 0 60%;
-			max-width: 60%;
+			flex: 3 1 0;
 			min-width: 0;
 		}
 
@@ -1791,8 +1819,8 @@ export default function PromptStyle({
 		}
 
 		${PREFIX} ._craftPanel {
-			flex: 0 0 40%;
-			max-width: 40%;
+			flex: 2 1 0;
+			min-width: 0;
 			border-left: 1px solid ${t('borderColorNine', '#e5e5e5')};
 			display: flex;
 			flex-direction: column;

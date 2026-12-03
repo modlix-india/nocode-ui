@@ -1,7 +1,7 @@
 import { AutomationDoc } from '../automationTypes';
 import { canEndAt, canMove, insertAt, moveNode, nextKey, removeNode, updateNode } from '../editOps';
 import { BranchItem, CardItem, FlowItem, GotoItem, layoutAutomation, Seq } from '../layout';
-import { fromPeriod, parsePeriod, periodToWords, toPeriod } from '../period';
+import { fromPeriod, parsePeriod, periodAmount, periodToWords, toPeriod } from '../period';
 import { cardRun, issuesByNode, runView, runWords } from '../runState';
 import { sampleCatalog, sampleDoc, sampleRun } from '../sampleAutomation';
 import {
@@ -50,6 +50,19 @@ describe('period', () => {
 		expect(fromPeriod('PT90M')).toEqual({ amount: 90, unit: 'minutes' });
 		expect(fromPeriod('PT3H')).toEqual({ amount: 3, unit: 'hours' });
 		expect(fromPeriod(undefined)).toEqual({ amount: 1, unit: 'days' });
+	});
+
+	it('takes only an amount of 1 or more as a wait (LZT-2874)', () => {
+		expect(periodAmount('3')).toBe(3);
+		expect(periodAmount('1')).toBe(1);
+		expect(periodAmount('2.4')).toBe(2);
+		expect(periodAmount('0')).toBeUndefined();
+		expect(periodAmount('00')).toBeUndefined();
+		expect(periodAmount('')).toBeUndefined();
+		expect(periodAmount('  ')).toBeUndefined();
+		expect(periodAmount('-2')).toBeUndefined();
+		expect(periodAmount('0.4')).toBeUndefined();
+		expect(periodAmount('abc')).toBeUndefined();
 	});
 });
 
@@ -158,6 +171,37 @@ describe('sentences', () => {
 		expect(cardPlainText(nodeCard(waits, catalog, 'b', v2))).toBe('Wait until Visit time');
 		expect(cardPlainText(nodeCard(waits, catalog, 'c', v2))).toBe('Do the thing');
 		expect(cardPlainText(nodeCard(waits, catalog, 'd', v2))).toBe('At the same time');
+	});
+
+	it('carries a step name the person gave, above the sentence (LZT-2876)', () => {
+		const named: AutomationDoc = {
+			...doc,
+			nodes: {
+				...doc.nodes,
+				step1: { ...doc.nodes!.step1, title: 'Welcome message' },
+				step2: { ...doc.nodes!.step2, title: '  Give them time to read  ' },
+				step3: { ...doc.nodes!.step3, title: 'Did they read it?' },
+			},
+		};
+		const v = allVariables(named, catalog);
+		const c1 = nodeCard(named, catalog, 'step1', v);
+		expect(c1.title).toBe('Welcome message');
+		// the sentence itself is unchanged, so retitleWait and the chat reference still read the same
+		expect(cardPlainText(c1)).toBe('Send the WhatsApp template welcome to Phone');
+		expect(nodeCard(named, catalog, 'step2', v).title).toBe('Give them time to read');
+		expect(nodeCard(named, catalog, 'step3', v).title).toBe('Did they read it?');
+		// no name, or a name that only repeats the sentence, adds no line
+		expect(nodeCard(doc, catalog, 'step1', vars).title).toBeUndefined();
+		const echo: AutomationDoc = {
+			nodes: { w: { type: 'WAIT', for: 'P2D', title: 'wait  2 DAYS' } },
+			trigger: { key: 'deal.created' },
+		};
+		expect(nodeCard(echo, catalog, 'w', []).title).toBeUndefined();
+		// an unknown action already shows its name as the sentence
+		const unknown: AutomationDoc = {
+			nodes: { c: { type: 'ACTION', action: 'x:unknown', title: 'Do the thing' } },
+		};
+		expect(nodeCard(unknown, catalog, 'c', []).title).toBeUndefined();
 	});
 
 	it('offers trigger fields plus the outputs of earlier steps only', () => {

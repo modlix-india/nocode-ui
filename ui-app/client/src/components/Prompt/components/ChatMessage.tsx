@@ -30,6 +30,12 @@ interface ChatMessageProps {
 	onFeedback?: (messageId: string, turnNumber: number, rating: number) => void;
 	thumbsUpIcon?: string;
 	thumbsDownIcon?: string;
+	/**
+	 * On the user's own sent message: put its text back in the input box to
+	 * fix and send again. Absent = no Edit button.
+	 */
+	onEdit?: (text: string) => void;
+	editIcon?: string;
 	/** Shown as the reply arrives (a map, an upload request). */
 	children?: React.ReactNode;
 	/** Shown with the copy buttons once the reply has settled (its chips). */
@@ -56,6 +62,8 @@ export function ChatMessage({
 	onFeedback,
 	thumbsUpIcon = 'fa fa-thumbs-up',
 	thumbsDownIcon = 'fa fa-thumbs-down',
+	onEdit,
+	editIcon = 'fa fa-pen',
 	children,
 	footer,
 }: Readonly<ChatMessageProps>) {
@@ -105,6 +113,20 @@ export function ChatMessage({
 					// beside it. The agent reads it when it finishes its current
 					// step and answers it after.
 					<span className="_pendingNote">{QUEUED_NOTE}</span>
+				)}
+				{onEdit && !pending && !!content && (
+					// The chat is kept on the server turn by turn and the agent may
+					// already have acted on this message, so Edit does not rewrite it:
+					// it puts the text back in the box to fix and send as a new message.
+					<button
+						type="button"
+						className="_actionButton _editMessageButton"
+						onClick={() => onEdit(content)}
+						title="Edit"
+						aria-label="Edit message"
+					>
+						<i className={editIcon} />
+					</button>
 				)}
 			</div>
 		);

@@ -116,6 +116,22 @@ describe('FlowView', () => {
 		expect(container.querySelector('button._afCardMain')).toBeNull();
 	});
 
+	it('shows the name given to a step above its sentence (LZT-2876)', () => {
+		const doc = sampleDoc();
+		doc.nodes!.step1 = { ...doc.nodes!.step1, title: 'Welcome message' };
+		doc.nodes!.step3 = { ...doc.nodes!.step3, title: 'Did they read it?' };
+		mount(<FlowView doc={doc} catalog={sampleCatalog()} onCardClick={() => undefined} />);
+		expect(card('step1').querySelector('._afTitle')?.textContent).toBe('Welcome message');
+		expect(card('step1').textContent).toBe(
+			'DOWelcome messagesend the WhatsApp template welcome to Phone',
+		);
+		expect(card('step1').querySelector('button._afCardMain')?.getAttribute('aria-label')).toBe(
+			'Welcome message: Send the WhatsApp template welcome to Phone',
+		);
+		expect(card('step3').querySelector('._afTitle')?.textContent).toBe('Did they read it?');
+		expect(card('step2').querySelector('._afTitle')).toBeNull();
+	});
+
 	it('shows a run: states per card and the lane taken', () => {
 		mount(
 			<FlowView doc={sampleDoc()} catalog={sampleCatalog()} run={sampleRun()} mode="run" />,

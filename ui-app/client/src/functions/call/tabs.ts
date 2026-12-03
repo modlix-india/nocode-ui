@@ -14,10 +14,19 @@ export interface TabChannel {
 }
 
 export interface TabSync {
-	/** Takes the lock when it is free. Resolves true when this tab now holds it. */
-	tryLead(name: string): Promise<boolean>;
+	/**
+	 * Takes the lock when it is free. Resolves true when this tab now holds it. `onLost` runs if
+	 * another tab later takes it with `steal`.
+	 */
+	tryLead(name: string, onLost?: () => void): Promise<boolean>;
 	/** Queues for the lock; onLead runs once this tab holds it. Returns a cancel. */
-	waitLead(name: string, onLead: () => void): () => void;
+	waitLead(name: string, onLead: () => void, onLost?: () => void): () => void;
+	/**
+	 * LZT-2869: takes the lock now, even from a tab that holds it (Web Locks `steal`), for a phone
+	 * tab that is frozen and cannot let it go. The tab it was taken from gets its `onLost`.
+	 * Resolves true when this tab now holds it. Absent where the browser cannot steal.
+	 */
+	steal?(name: string, onLost?: () => void): Promise<boolean>;
 	/** Lets the lock go (the browser also lets it go when the tab closes or reloads). */
 	release(name: string): void;
 	open(name: string, onMessage: (message: any) => void): TabChannel;
@@ -28,40 +37,76 @@ function browserTabSync(): TabSync | undefined {
 	if (!locks?.request || typeof BroadcastChannel === 'undefined') return undefined;
 	const held = new Map<string, () => void>();
 
-	const hold = (name: string) => new Promise<void>(release => held.set(name, release));
+	const hold = (name: string) => {
+		let release!: () => void;
+		const p = new Promise<void>(r => (release = r));
+		held.set(name, release);
+		return { p, release };
+	};
+
+	/**
+	 * A held lock's request rejects (AbortError) when another tab steals it: forget it and tell
+	 * the session. A normal release resolves the request and never comes here.
+	 */
+	const lost = (name: string, mine: () => void, onLost?: () => void) => {
+		if (held.get(name) === mine) held.delete(name);
+		onLost?.();
+	};
 
 	return {
-		tryLead(name) {
+		tryLead(name, onLost) {
 			return new Promise<boolean>(resolve => {
+				let mine: (() => void) | undefined;
 				locks
 					.request(name, { ifAvailable: true }, (lock: any) => {
 						if (!lock) {
 							resolve(false);
 							return undefined;
 						}
-						const p = hold(name);
+						const h = hold(name);
+						mine = h.release;
 						resolve(true);
-						return p;
+						return h.p;
 					})
-					.catch(() => resolve(false));
+					.catch(() => {
+						if (mine) lost(name, mine, onLost);
+						else resolve(false);
+					});
 			});
 		},
-		waitLead(name, onLead) {
+		waitLead(name, onLead, onLost) {
 			const ac = new AbortController();
-			let granted = false;
+			let mine: (() => void) | undefined;
 			locks
 				.request(name, { signal: ac.signal }, () => {
-					granted = true;
-					const p = hold(name);
+					const h = hold(name);
+					mine = h.release;
 					onLead();
-					return p;
+					return h.p;
 				})
 				.catch(() => {
-					// Cancelled before it was granted.
+					// Cancelled before it was granted, or taken by another tab after.
+					if (mine) lost(name, mine, onLost);
 				});
 			return () => {
-				if (!granted) ac.abort();
+				if (!mine) ac.abort();
 			};
+		},
+		steal(name, onLost) {
+			return new Promise<boolean>(resolve => {
+				let mine: (() => void) | undefined;
+				locks
+					.request(name, { steal: true }, () => {
+						const h = hold(name);
+						mine = h.release;
+						resolve(true);
+						return h.p;
+					})
+					.catch(() => {
+						if (mine) lost(name, mine, onLost);
+						else resolve(false);
+					});
+			});
 		},
 		release(name) {
 			held.get(name)?.();
