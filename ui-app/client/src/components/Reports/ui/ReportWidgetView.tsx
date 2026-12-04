@@ -19,6 +19,7 @@ import {
 	toCsv,
 } from '../reportExport';
 import {
+	columnLinkOf,
 	countLinkOf,
 	fillLink,
 	linkProps,
@@ -427,6 +428,13 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const rowHref = source?.link
 		? (row: Record<string, any>) => rowLinkOf(source.link, row, linkCtx)
 		: undefined;
+	// A figure whose column has its own link opens that (each figure of a row its own view).
+	const cellHref = source?.columns
+		? (row: Record<string, any>, key: string) => {
+				const l = columnLinkOf(source, key);
+				return l ? rowLinkOf(l, row, linkCtx) : undefined;
+			}
+		: undefined;
 	// A chart mark's "Open": the default widget's own link, else the source's row link.
 	const markLink = markLinkOf(catalog, source, props.defaultId);
 	const markHref = markLink
@@ -635,6 +643,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						fmt={fmt}
 						compact={compact}
 						rowHref={rowHref}
+						cellHref={cellHref}
 						navigate={navigate}
 					/>
 				);

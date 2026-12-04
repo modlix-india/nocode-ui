@@ -272,6 +272,9 @@ export function reportCss(prefix: string): string {
 	${P} ._rpLinkRow, ${P} ._rpLinkTile { cursor: pointer; }
 	${P} ._rpLinkRow:hover td, ${P} li._rpLinkRow:hover { background: var(--rp-soft); }
 	${P} ._rpLinkRow:focus-visible, ${P} ._rpLinkTile:focus-visible { outline: 2px solid var(--rp-accent); outline-offset: -2px; }
+	${P} ._rpLinkCell { cursor: pointer; }
+	${P} ._rpLinkCell:hover { text-decoration: underline; text-underline-offset: 3px; background: var(--rp-soft); }
+	${P} ._rpLinkCell:focus-visible { outline: 2px solid var(--rp-accent); outline-offset: -2px; }
 	${P} ._rpLinkTile { border-radius: 6px; }
 	${P} ._rpLinkTile:hover ._rpKpiValue { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 	${P} ._rpDelta { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 10px; background: var(--rp-soft); font: var(--rp-small-font); }
