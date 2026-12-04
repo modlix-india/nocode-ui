@@ -421,6 +421,60 @@ describe('the placing watchdog and Retry', () => {
 	});
 });
 
+describe('incoming call that did not ring in the browser (LZT-2762, 4 Dec)', () => {
+	const inbound = (t: Tab, id: string) =>
+		t.session.liveFrame({ callLogId: id, direction: 'inbound', status: 'RINGING' } as any);
+
+	test('the phone tab notes it once; a follower with a healthy phone tab does not', async () => {
+		await jest.advanceTimersByTimeAsync(6000);
+		inbound(a, 'in-1');
+		inbound(b, 'in-1');
+		await jest.advanceTimersByTimeAsync(a.session.INBOUND_NOTE_MS - 100);
+		expect(noteCalls(a).length).toBe(0);
+		await jest.advanceTimersByTimeAsync(200);
+		expect(noteCalls(a).length).toBe(1);
+		expect(noteCalls(a)[0].args.callLogId).toBe('in-1');
+		expect(noteCalls(a)[0].args.note).toMatch(/inboundNotRung role=owner .*signedIn=1/);
+		expect(noteCalls(b).length).toBe(0);
+		// More frames of the same call write nothing more.
+		inbound(a, 'in-1');
+		await jest.advanceTimersByTimeAsync(a.session.INBOUND_NOTE_MS + 100);
+		expect(noteCalls(a).length).toBe(1);
+	});
+
+	test('it rang in the browser: no note', async () => {
+		inbound(a, 'in-2');
+		await jest.advanceTimersByTimeAsync(1500);
+		a.adapters[0].emit({ status: 'ringing', direction: 'inbound', callId: 'c9' });
+		await jest.advanceTimersByTimeAsync(a.session.INBOUND_NOTE_MS + 100);
+		expect(noteCalls(a).length).toBe(0);
+	});
+
+	test('the phone tab is frozen: the follower notes it, with the phone tab not responding', async () => {
+		await jest.advanceTimersByTimeAsync(6000);
+		tabs.frozen.add('A');
+		await jest.advanceTimersByTimeAsync(OWNER(b).quiet + OWNER(b).pong + 3000);
+		expect(b.last().ownerHealth).toBe('stale');
+		inbound(b, 'in-3');
+		await jest.advanceTimersByTimeAsync(b.session.INBOUND_NOTE_MS + 100);
+		expect(noteCalls(b).length).toBe(1);
+		expect(noteCalls(b)[0].args.callLogId).toBe('in-3');
+		expect(noteCalls(b)[0].args.note).toMatch(/inboundNotRung role=follower .*owner=stale/);
+	});
+
+	test('outgoing calls and calls already over are not watched', async () => {
+		a.session.liveFrame({ callLogId: 'out-1', direction: 'outbound', status: 'RINGING' } as any);
+		a.session.liveFrame({
+			callLogId: 'in-4',
+			direction: 'inbound',
+			status: 'MISSED',
+			terminal: true,
+		} as any);
+		await jest.advanceTimersByTimeAsync(a.session.INBOUND_NOTE_MS + 100);
+		expect(noteCalls(a).length).toBe(0);
+	});
+});
+
 describe('Expect with no connection', () => {
 	test('Expect off with no phone is a no-op (a page runs it for every call, also with calling off)', async () => {
 		await a.session.disconnect();
@@ -451,6 +505,11 @@ describe('kill switch', () => {
 		await jest.advanceTimersByTimeAsync(60000);
 		expect(x.adapters.length).toBe(1);
 		expect(x.last().placeFailed).toBeUndefined();
+		// No note for an incoming call that did not ring either.
+		tabs.frozen.delete('X');
+		x.session.liveFrame({ callLogId: 'in-k', direction: 'inbound', status: 'RINGING' } as any);
+		await jest.advanceTimersByTimeAsync(x.session.INBOUND_NOTE_MS + 100);
+		expect(noteCalls(x).length).toBe(0);
 	});
 
 	test("localStorage 'modlix.call.tabHealth' = 'off' turns it off even when the page asks", async () => {

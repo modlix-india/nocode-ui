@@ -11,6 +11,7 @@ import { getHref } from '../util/getHref';
 import { getTranslations } from '../util/getTranslations';
 import { IconHelper } from '../util/IconHelper';
 import { isBrowserHandledLinkClick } from '../util/isBrowserHandledLinkClick';
+import { openWindow } from '../util/openWindow';
 import { navigateInApp } from '../util/navigateInApp';
 import { findPropertyDefinitions } from '../util/lazyStylePropertyUtil';
 import { runEvent } from '../util/runEvent';
@@ -98,7 +99,7 @@ function Link(props: Readonly<ComponentProps>) {
 				} else if (externalButtonTarget === '_self') {
 					navigateInApp(resolvedLink);
 				} else {
-					window.open(
+					openWindow(
 						resolvedLink,
 						externalButtonTarget,
 						externalButtonFeatures ?? features,
