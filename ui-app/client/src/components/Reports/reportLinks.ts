@@ -189,6 +189,20 @@ export function markLinkOf(
 	return def?.markLink?.path ? def.markLink : source?.link;
 }
 
+/**
+ * A column's own link (`sources.<s>.columns.<key>.link`): a figure in a table cell opens it, so the
+ * figures of one row ("Overdue now", "Done in the period") can open different views. Only an app
+ * relative path (one leading /) counts.
+ */
+export function columnLinkOf(
+	source: { columns?: Record<string, any> } | undefined,
+	key: string,
+): CatalogLink | undefined {
+	const l = source?.columns?.[key]?.link;
+	const p = l?.path;
+	return typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') ? l : undefined;
+}
+
 export type Navigator = (path: string, newTab?: boolean) => void;
 
 /** Opens an app relative path the way the Navigate step does (functions/Navigate.ts). */

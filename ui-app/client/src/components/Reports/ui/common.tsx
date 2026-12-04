@@ -100,7 +100,8 @@ export function blankIfMissing(row: Record<string, any>, c: ReportColumn): boole
 
 /**
  * The result rows as a table: visible columns, sortable, numbers right aligned. With `rowHref`
- * a row that has a link opens it on click or Enter (CONTRACT 8.0).
+ * a row that has a link opens it on click or Enter (CONTRACT 8.0). With `cellHref` a cell that has
+ * its own link (its column's link) opens that instead of the row's.
  */
 export function DataTable({
 	out,
@@ -108,6 +109,7 @@ export function DataTable({
 	compact,
 	maxRows,
 	rowHref,
+	cellHref,
 	navigate,
 }: Readonly<{
 	out: ReportSuccess;
@@ -115,6 +117,7 @@ export function DataTable({
 	compact?: boolean;
 	maxRows?: number;
 	rowHref?: (row: Record<string, any>) => string | undefined;
+	cellHref?: (row: Record<string, any>, key: string) => string | undefined;
 	navigate?: Navigator;
 }>) {
 	const cols = useMemo(() => visibleColumns(out), [out]);
@@ -173,14 +176,31 @@ export function DataTable({
 								className={href ? '_rpLinkRow' : undefined}
 								{...(href && navigate ? linkProps(href, navigate) : {})}
 							>
-								{cols.map(c => (
-									<td
-										key={c.key}
-										className={c.kind === 'MEASURE' ? '_num' : undefined}
-									>
-										{blankIfMissing(r, c) ? '' : formatCell(r, c, fmt)}
-									</td>
-								))}
+								{cols.map(c => {
+									const text = blankIfMissing(r, c) ? '' : formatCell(r, c, fmt);
+									const cell = cellHref && navigate ? cellHref(r, c.key) : undefined;
+									const cls = [
+										c.kind === 'MEASURE' ? '_num' : '',
+										cell ? '_rpLinkCell' : '',
+									]
+										.filter(Boolean)
+										.join(' ');
+									return (
+										<td
+											key={c.key}
+											className={cls || undefined}
+											{...(cell && navigate
+												? linkProps(
+														cell,
+														navigate,
+														`${c.label ?? c.key}: ${text}`,
+													)
+												: {})}
+										>
+											{text}
+										</td>
+									);
+								})}
 							</tr>
 						);
 					})}

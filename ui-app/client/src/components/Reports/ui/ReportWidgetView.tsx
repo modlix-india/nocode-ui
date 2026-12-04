@@ -19,6 +19,7 @@ import {
 	toCsv,
 } from '../reportExport';
 import {
+	columnLinkOf,
 	countLinkOf,
 	fillLink,
 	linkProps,
@@ -427,6 +428,13 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const rowHref = source?.link
 		? (row: Record<string, any>) => rowLinkOf(source.link, row, linkCtx)
 		: undefined;
+	// A figure whose column has its own link opens that (each figure of a row its own view).
+	const cellHref = source?.columns
+		? (row: Record<string, any>, key: string) => {
+				const l = columnLinkOf(source, key);
+				return l ? rowLinkOf(l, row, linkCtx) : undefined;
+			}
+		: undefined;
 	// A chart mark's "Open": the default widget's own link, else the source's row link.
 	const markLink = markLinkOf(catalog, source, props.defaultId);
 	const markHref = markLink
@@ -635,6 +643,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						fmt={fmt}
 						compact={compact}
 						rowHref={rowHref}
+						cellHref={cellHref}
 						navigate={navigate}
 					/>
 				);
@@ -1313,54 +1322,59 @@ function Kpi({
 			className={`_rpKpi${href ? ' _rpLinkTile' : ''}`}
 			{...linkProps(href, navigate, href ? `Open ${main.label ?? main.key}` : undefined)}
 		>
-			{rows.map((r, i) => (
-				<div
-					key={i}
-					className="_rpKpiValue"
-					title={formatMeasure(val(r, main.key), main, r, full)}
-				>
-					{formatMeasure(val(r, main.key), main, r, big)}
-				</div>
-			))}
-			<div className="_rpMuted">{main.label ?? main.key}</div>
-			{delta ? (
-				<div className="_rpKpiCmp">
-					<div className={`_rpDelta _${delta.dir}`}>
-						<Icon
-							name={
-								delta.dir === 'up'
-									? 'fa-arrow-trend-up'
-									: delta.dir === 'down'
-										? 'fa-arrow-trend-down'
-										: 'fa-minus'
-							}
-						/>
-						{formatMeasure(
-							Math.abs(delta.pct),
-							{ key: '', format: 'PERCENT' },
-							rows[0],
-							{
-								locale: fmt.locale,
-							},
-						)}
-						{/* ADZ-2412: with the run's dates, the days themselves replace "vs previous period" */}
-						{periodsLine ? null : ` vs ${compareLabel!.toLowerCase()}`}
+			{/* LZT-2824: _rpKpi is the size container, _rpKpiIn the layout; a short tile puts the change beside the number (reportStyle.ts). */}
+			<div className="_rpKpiIn">
+				{rows.map((r, i) => (
+					<div
+						key={i}
+						className="_rpKpiValue"
+						title={formatMeasure(val(r, main.key), main, r, full)}
+					>
+						{formatMeasure(val(r, main.key), main, r, big)}
 					</div>
-					{periodsLine ? (
-						<span className="_rpMuted _rpKpiPeriods">{periodsLine}</span>
-					) : null}
-				</div>
-			) : null}
-			{extras.length ? (
-				<div className="_rpKpiMore">
-					{extras.map(m => (
-						<span key={m.key} className="_rpMuted">
-							{m.label ?? m.key}:{' '}
-							{formatMeasure(val(rows[0], m.key), m, rows[0], plain)}
-						</span>
-					))}
-				</div>
-			) : null}
+				))}
+				<div className="_rpMuted">{main.label ?? main.key}</div>
+				{delta ? (
+					<div className="_rpKpiCmp">
+						<div className={`_rpDelta _${delta.dir}`}>
+							<Icon
+								name={
+									delta.dir === 'up'
+										? 'fa-arrow-trend-up'
+										: delta.dir === 'down'
+											? 'fa-arrow-trend-down'
+											: 'fa-minus'
+								}
+							/>
+							{formatMeasure(
+								Math.abs(delta.pct),
+								{ key: '', format: 'PERCENT' },
+								rows[0],
+								{
+									locale: fmt.locale,
+								},
+							)}
+							{/* ADZ-2412: with the run's dates, the days themselves replace "vs previous period" */}
+							{periodsLine ? null : ` vs ${compareLabel!.toLowerCase()}`}
+						</div>
+						{periodsLine ? (
+							<span className="_rpMuted _rpKpiPeriods" title={periodsLine}>
+								{periodsLine}
+							</span>
+						) : null}
+					</div>
+				) : null}
+				{extras.length ? (
+					<div className="_rpKpiMore">
+						{extras.map(m => (
+							<span key={m.key} className="_rpMuted">
+								{m.label ?? m.key}:{' '}
+								{formatMeasure(val(rows[0], m.key), m, rows[0], plain)}
+							</span>
+						))}
+					</div>
+				) : null}
+			</div>
 		</div>
 	);
 }

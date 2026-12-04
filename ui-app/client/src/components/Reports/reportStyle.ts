@@ -158,11 +158,26 @@ export function reportCss(prefix: string): string {
 	${P} ._rpCanvas { position: relative; flex: 1; min-height: 80px; overflow: hidden; }
 	${P} ._rpKpi, ${P} ._rpBullet, ${P} ._rpGauge, ${P} ._rpState { overflow: hidden; }
 	${P} ._rpCanvas canvas { position: absolute; inset: 0; }
-	${P} ._rpKpi { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; }
+	/* LZT-2824: a number card centres its block but never past its top ("safe"), so a block taller than the tile no longer cuts the top of the number. */
+	${P} ._rpKpi { flex: 1; display: flex; flex-direction: column; justify-content: safe center; min-width: 0; min-height: 0; container: rpkpi / size; }
+	${P} ._rpKpiIn { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 	${P} ._rpKpiValue { font: var(--rp-kpi-font); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
 	${P} ._rpKpiMore { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 	${P} ._rpKpiCmp { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
 	${P} ._rpKpiPeriods { font: var(--rp-small-font); }
+	/* LZT-2824: a short number card (a tile two grid rows high) has about 76px for the number, its name, the change and the dates, which stacked need about 100px. There the change sits beside the number and the name and the dates take one line each (cut with "..." and the full dates in the tooltip), so all of it shows. */
+	@container rpkpi (max-height: 104px) {
+		${P} ._rpKpiIn { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: center; }
+		${P} ._rpKpiIn > *, ${P} ._rpKpiCmp > ._rpKpiPeriods { grid-column: 1 / -1; min-width: 0; }
+		${P} ._rpKpiIn > ._rpKpiValue { grid-column: 1; line-height: 1.15; }
+		${P} ._rpKpiIn > ._rpKpiCmp { display: contents; }
+		${P} ._rpKpiCmp > ._rpDelta { grid-column: 2; grid-row: 1; justify-self: start; align-self: center; white-space: nowrap; }
+		${P} ._rpKpiIn > ._rpMuted, ${P} ._rpKpiCmp > ._rpKpiPeriods { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	}
+	/* A phone tile (180px with the move arrows) leaves about 68px: the lines close up. */
+	@container rpkpi (max-height: 72px) {
+		${P} ._rpKpiIn { row-gap: 0; }
+	}
 	${P} ._rpGauge { position: relative; flex: 1; min-height: 80px; display: flex; flex-direction: column; }
 	${P} ._rpGaugeValue { position: absolute; left: 0; right: 0; bottom: 8%; text-align: center; font: var(--rp-title-font); font-weight: 700; pointer-events: none; }
 	${P} ._rpBullet { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
@@ -257,6 +272,9 @@ export function reportCss(prefix: string): string {
 	${P} ._rpLinkRow, ${P} ._rpLinkTile { cursor: pointer; }
 	${P} ._rpLinkRow:hover td, ${P} li._rpLinkRow:hover { background: var(--rp-soft); }
 	${P} ._rpLinkRow:focus-visible, ${P} ._rpLinkTile:focus-visible { outline: 2px solid var(--rp-accent); outline-offset: -2px; }
+	${P} ._rpLinkCell { cursor: pointer; }
+	${P} ._rpLinkCell:hover { text-decoration: underline; text-underline-offset: 3px; background: var(--rp-soft); }
+	${P} ._rpLinkCell:focus-visible { outline: 2px solid var(--rp-accent); outline-offset: -2px; }
 	${P} ._rpLinkTile { border-radius: 6px; }
 	${P} ._rpLinkTile:hover ._rpKpiValue { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 	${P} ._rpDelta { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 10px; background: var(--rp-soft); font: var(--rp-small-font); }

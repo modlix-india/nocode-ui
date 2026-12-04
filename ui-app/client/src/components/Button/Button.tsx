@@ -17,6 +17,7 @@ import { processComponentStylePseudoClasses } from '../../util/styleProcessor';
 import { flattenUUID } from '../util/uuid';
 import { getHref } from '../util/getHref';
 import { isBrowserHandledLinkClick } from '../util/isBrowserHandledLinkClick';
+import { openWindow } from '../util/openWindow';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { SubHelperComponent } from '../HelperComponents/SubHelperComponent';
 import { messageToMaster } from '../../slaveFunctions';
@@ -112,12 +113,18 @@ function ButtonComponent(props: Readonly<ComponentProps>) {
 		// anchor (Link, Grid): a new tab, or a new window with Shift. This page stays as it is
 		// and the click event does not run. Keyboard activation is not a click, so it navigates.
 		if (linkPath && e?.type === 'click' && isBrowserHandledLinkClick(e)) {
-			window.open(getHref(linkPath, location), '_blank', e.shiftKey ? 'popup' : undefined);
+			// noopener, as the browser does for an anchor's Cmd/Ctrl click: the new tab gets its
+			// own process, so a hang in one tab does not freeze the other (LZT-2762).
+			window.open(
+				getHref(linkPath, location),
+				'_blank',
+				e.shiftKey ? 'popup,noopener' : 'noopener',
+			);
 			return;
 		}
 		if (linkPath) {
 			if (target) {
-				window.open(getHref(linkPath, location), target);
+				openWindow(getHref(linkPath, location), target);
 			} else {
 				if (
 					linkPath?.startsWith('http:') ||

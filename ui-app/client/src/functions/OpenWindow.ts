@@ -9,6 +9,7 @@ import {
 	Schema,
 } from '@fincity/kirun-js';
 import { getHref } from '../components/util/getHref';
+import { openWindow } from '../components/util/openWindow';
 import { NAMESPACE_UI_ENGINE } from '../constants';
 
 const SIGNATURE = new FunctionSignature('OpenWindow')
@@ -42,7 +43,9 @@ export class OpenWindow extends AbstractFunction {
 
 		const featuresStr = features.length > 0 ? features.join(',') : undefined;
 
-		window.open(url, target, featuresStr);
+		// Same origin new tabs open with noopener (own process, LZT-2762); popups and sized
+		// windows keep their opener.
+		openWindow(url, target, featuresStr);
 
 		return new FunctionOutput([EventResult.outputOf(new Map())]);
 	}

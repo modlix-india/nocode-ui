@@ -1603,6 +1603,39 @@ async function sendNote(session: Session, callLogId: string | undefined, ev: str
 	}
 }
 
+/**
+ * LZT-2762: how long after the first report of an incoming call the browser phone has to ring for
+ * it. Notes were written only for outgoing calls, so an incoming call the server sent to the
+ * agent's mobile ("the browser phone was not connected") left no trace of the tabs' state.
+ */
+export const INBOUND_NOTE_MS = 10000;
+/** Incoming calls this tab already watched, so each call gets one note from a tab at most. */
+const inboundSeen = new Set<string>();
+
+/**
+ * With tab health and a note function: when an incoming call the server reported did not ring in
+ * this browser within INBOUND_NOTE_MS, one tab writes a note on its row. That is the tab holding
+ * the phone, or a follower whose phone tab is not answering (a frozen phone tab cannot write).
+ */
+function watchInbound(report: LiveReport) {
+	const session = active;
+	if (!session?.tabHealth || !session.noteFunction) return;
+	if (report.direction !== 'inbound' || report.terminal || inboundSeen.has(report.callLogId))
+		return;
+	inboundSeen.add(report.callLogId);
+	if (inboundSeen.size > HEARD_MAX) inboundSeen.delete(inboundSeen.values().next().value!);
+	const first = heard.get(report.callLogId)?.first ?? report.at;
+	setTimeout(() => {
+		if (active !== session || !session.tabHealth || !session.noteFunction) return;
+		// A call came up here (or, in a follower, in the phone tab it mirrors) around then.
+		if (callSince >= first - FIRST_FRAME_EARLY_MS) return;
+		const ownerState = session.health?.state;
+		if (session.role === 'follower' && ownerState !== 'stale' && ownerState !== 'notSignedIn')
+			return;
+		void sendNote(session, report.callLogId, 'inboundNotRung');
+	}, INBOUND_NOTE_MS);
+}
+
 /** Whether a tab still answers as the call tab within TAB_HELLO_MS. */
 function ownerAnswers(session: Session): Promise<boolean> {
 	return new Promise<boolean>(resolve => {
@@ -2487,6 +2520,7 @@ let liveWritten: { key: string; report: LiveReport } | undefined;
 function applyLive(report: LiveReport, own: boolean) {
 	const merged = mergeLive(live, report);
 	hear(report);
+	watchInbound(report);
 	const changed = !sameLive(live, merged);
 	live = merged;
 	const session = active;
