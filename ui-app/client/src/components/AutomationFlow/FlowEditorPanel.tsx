@@ -745,7 +745,102 @@ function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 					/>
 				</div>
 			)}
+			{doc.trigger?.key && (
+				<StopWhen doc={doc} catalog={catalog} appCode={appCode} onChange={onChange} />
+			)}
 		</>
+	);
+}
+
+/**
+ * "Stop this automation when" (LZT-2908): the events that end a run early, each with its own
+ * conditions (for example a WhatsApp reply that means "not interested"). An event about the
+ * same kind of record as the run (a deal) stops only that record's run; the engine sees to it.
+ */
+function StopWhen({
+	doc,
+	catalog,
+	appCode,
+	onChange,
+}: Pick<PanelProps, 'doc' | 'catalog' | 'appCode' | 'onChange'>) {
+	const list = doc.exitWhen ?? [];
+	const vars = variablesFor(doc, catalog);
+	const setList = (next: AutomationDoc['exitWhen']) => {
+		const d = cloneDoc(doc);
+		if (next?.length) d.exitWhen = next;
+		else delete d.exitWhen;
+		onChange(d);
+	};
+	return (
+		<div className="_afField" role="group" aria-label="Stop this automation when">
+			<span className="_afFieldLabel">Stop this automation when</span>
+			{list.map((x, i) => {
+				const ev = findTrigger(catalog, x.key);
+				const eventVars: Variable[] = [
+					...(ev?.fields ?? []).map(f => ({
+						path: `event.${f.name}`,
+						label: f.label,
+						type: f.type,
+						options: f.options,
+					})),
+					...vars,
+				];
+				const n = i + 1;
+				return (
+					<div key={i} className="_afCond" role="group" aria-label={`Stop ${n}`}>
+						<div className="_afCondRow">
+							<select
+								className="_afSelect"
+								aria-label={`Stop ${n}: when`}
+								value={x.key ?? ''}
+								onChange={e =>
+									setList(list.map((y, j) => (j === i ? { key: e.target.value } : y)))
+								}
+							>
+								<option value="">Choose…</option>
+								{(catalog?.triggers ?? []).map(t => (
+									<option key={t.key} value={t.key}>
+										{t.sentence}
+									</option>
+								))}
+								{x.key && !ev && <option value={x.key}>{x.key}</option>}
+							</select>
+							<button
+								type="button"
+								className="_afTool _remove"
+								aria-label={`Remove stop ${n}`}
+								title="Remove"
+								onClick={() => setList(list.filter((_, j) => j !== i))}
+							>
+								<i className="fa fa-solid fa-xmark" aria-hidden="true" />
+							</button>
+						</div>
+						{x.key && (
+							<ConditionBuilder
+								label={`Stop ${n}: only when`}
+								value={x.filter}
+								vars={eventVars}
+								appCode={appCode}
+								onChange={filter =>
+									setList(
+										list.map((y, j) =>
+											j === i ? { key: y.key, ...(filter ? { filter } : {}) } : y,
+										),
+									)
+								}
+							/>
+						)}
+					</div>
+				);
+			})}
+			<button
+				type="button"
+				className="_afLinkButton"
+				onClick={() => setList([...list, { key: '' }])}
+			>
+				+ Add what stops it
+			</button>
+		</div>
 	);
 }
 
