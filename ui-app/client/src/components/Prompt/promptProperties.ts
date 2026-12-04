@@ -391,7 +391,7 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		schema: SCHEMA_BOOL_COMP_PROP,
 		displayName: 'Enable Edit Message',
 		description:
-			"Show an Edit button on the user's sent messages that puts the text back in the input box to fix and send again.",
+			"Show an Edit button under the user's sent messages. It opens the message in place; Send replaces that message and everything after it, and the assistant answers the new text.",
 		defaultValue: true,
 		group: ComponentPropertyGroup.BASIC,
 	},
