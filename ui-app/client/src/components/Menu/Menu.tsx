@@ -11,6 +11,7 @@ import { SubHelperComponent } from '../HelperComponents/SubHelperComponent';
 import { getHref } from '../util/getHref';
 import { getTranslations } from '../util/getTranslations';
 import { isBrowserHandledLinkClick } from '../util/isBrowserHandledLinkClick';
+import { openWindow } from '../util/openWindow';
 import { navigateInApp } from '../util/navigateInApp';
 import { runEvent } from '../util/runEvent';
 import useDefinition from '../util/useDefinition';
@@ -143,7 +144,7 @@ function Menu(props: Readonly<ComponentProps>) {
 							if (externalButtonTarget === '_self') {
 								navigateInApp(resolvedLink);
 							} else {
-								window.open(
+								openWindow(
 									resolvedLink,
 									externalButtonTarget,
 									externalButtonFeatures ?? features,
