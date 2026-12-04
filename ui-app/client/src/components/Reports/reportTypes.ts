@@ -431,6 +431,7 @@ export interface CatalogSource {
 	authority?: string;
 	fields?: Record<string, CatalogField>;
 	segments?: Record<string, CatalogSegment>;
+	/** FUNCTION sources: result columns; a column's `link` makes its table cells links. */
 	columns?: Record<string, any>;
 	resultPath?: string;
 	/** FUNCTION sources: default params, and the ones a spec (or a dashboard filter) may set. */
