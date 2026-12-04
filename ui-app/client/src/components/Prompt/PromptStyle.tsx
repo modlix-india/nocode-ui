@@ -868,8 +868,27 @@ export default function PromptStyle({
 			box-sizing: border-box;
 		}
 
+		/*
+		 * The Edit row shows while the mouse is over the message (bubble or the
+		 * row itself), as in Gemini (LZT-2877, tester 04 Dec). It keeps its place
+		 * when hidden, so the chat does not jump on hover, and it shows when the
+		 * pencil has keyboard focus. Touch screens have no hover: shown there.
+		 */
 		${PREFIX} ._userMessageActions {
 			margin-top: 4px;
+			opacity: 0;
+			transition: opacity 0.15s;
+		}
+
+		${PREFIX} ._userTurn:hover ._userMessageActions,
+		${PREFIX} ._userMessageActions:focus-within {
+			opacity: 1;
+		}
+
+		@media (hover: none) {
+			${PREFIX} ._userMessageActions {
+				opacity: 1;
+			}
 		}
 
 		${PREFIX} ._editMessageButton:disabled {
