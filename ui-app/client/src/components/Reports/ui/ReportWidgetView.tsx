@@ -19,6 +19,7 @@ import {
 	toCsv,
 } from '../reportExport';
 import {
+	columnLinkOf,
 	countLinkOf,
 	fillLink,
 	linkProps,
@@ -140,6 +141,8 @@ export interface ReportWidgetViewProps {
 	importError?: string;
 	/** A small read only preview (the report list's cards): the result only, no header or menus. */
 	mini?: boolean;
+	/** How the numbers are worked out (the app default's help): an info button shows it. */
+	help?: string;
 }
 
 export interface WidgetExportApi {
@@ -161,7 +164,16 @@ interface RunState {
 	error?: ReportErrorBody;
 }
 
-type Popover = 'type' | 'menu' | undefined;
+type Popover = 'type' | 'menu' | 'help' | undefined;
+
+/** Help text as paragraphs (split on blank lines); single line breaks are kept by the style. */
+export function helpParagraphs(help: string | undefined): string[] {
+	return (help ?? '')
+		.replace(/\r\n?/g, '\n')
+		.split(/\n\s*\n/)
+		.map(p => p.trim())
+		.filter(Boolean);
+}
 
 export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const { transport, runFunction, catalog, spec, editable, dashboard } = props;
@@ -416,6 +428,13 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const rowHref = source?.link
 		? (row: Record<string, any>) => rowLinkOf(source.link, row, linkCtx)
 		: undefined;
+	// A figure whose column has its own link opens that (each figure of a row its own view).
+	const cellHref = source?.columns
+		? (row: Record<string, any>, key: string) => {
+				const l = columnLinkOf(source, key);
+				return l ? rowLinkOf(l, row, linkCtx) : undefined;
+			}
+		: undefined;
 	// A chart mark's "Open": the default widget's own link, else the source's row link.
 	const markLink = markLinkOf(catalog, source, props.defaultId);
 	const markHref = markLink
@@ -484,6 +503,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	};
 
 	const title = props.name || view.title || 'Report';
+	const helpText = useMemo(() => helpParagraphs(props.help), [props.help]);
 	// The crumbs name the level the widget started at, so they read the spec before the drill.
 	const crumbs = drillCrumbs({ ...spec, view: baseView }, steps, catalog);
 	const subtitle = [
@@ -623,6 +643,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						fmt={fmt}
 						compact={compact}
 						rowHref={rowHref}
+						cellHref={cellHref}
 						navigate={navigate}
 					/>
 				);
@@ -722,6 +743,14 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						</div>
 						{props.isNew ? <span className="_rpBadge">New</span> : null}
 						<div ref={menuRef} style={{ display: 'flex', alignItems: 'center' }}>
+							{helpText.length ? (
+								<IconButton
+									icon="fa-circle-info"
+									label="How this is calculated"
+									on={pop === 'help'}
+									onClick={() => setPop(p => (p === 'help' ? undefined : 'help'))}
+								/>
+							) : null}
 							<IconButton
 								icon="fa-chart-simple"
 								label="Chart type"
@@ -749,6 +778,23 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 								on={pop === 'menu'}
 								onClick={() => setPop(p => (p === 'menu' ? undefined : 'menu'))}
 							/>
+							{pop === 'help' ? (
+								<Pop
+									anchor={menuRef.current}
+									align="right"
+									popRef={popRef}
+									role="dialog"
+									label={`How ${title} is calculated`}
+									className="_rpHelpPop"
+								>
+									<div className="_rpHelpTitle">How this is calculated</div>
+									{helpText.map((p, i) => (
+										<p key={i} className="_rpHelpText">
+											{p}
+										</p>
+									))}
+								</Pop>
+							) : null}
 							{pop === 'type' ? (
 								<Pop anchor={menuRef.current} align="right" popRef={popRef}>
 									<ChartTypePicker
@@ -1276,54 +1322,59 @@ function Kpi({
 			className={`_rpKpi${href ? ' _rpLinkTile' : ''}`}
 			{...linkProps(href, navigate, href ? `Open ${main.label ?? main.key}` : undefined)}
 		>
-			{rows.map((r, i) => (
-				<div
-					key={i}
-					className="_rpKpiValue"
-					title={formatMeasure(val(r, main.key), main, r, full)}
-				>
-					{formatMeasure(val(r, main.key), main, r, big)}
-				</div>
-			))}
-			<div className="_rpMuted">{main.label ?? main.key}</div>
-			{delta ? (
-				<div className="_rpKpiCmp">
-					<div className={`_rpDelta _${delta.dir}`}>
-						<Icon
-							name={
-								delta.dir === 'up'
-									? 'fa-arrow-trend-up'
-									: delta.dir === 'down'
-										? 'fa-arrow-trend-down'
-										: 'fa-minus'
-							}
-						/>
-						{formatMeasure(
-							Math.abs(delta.pct),
-							{ key: '', format: 'PERCENT' },
-							rows[0],
-							{
-								locale: fmt.locale,
-							},
-						)}
-						{/* ADZ-2412: with the run's dates, the days themselves replace "vs previous period" */}
-						{periodsLine ? null : ` vs ${compareLabel!.toLowerCase()}`}
+			{/* LZT-2824: _rpKpi is the size container, _rpKpiIn the layout; a short tile puts the change beside the number (reportStyle.ts). */}
+			<div className="_rpKpiIn">
+				{rows.map((r, i) => (
+					<div
+						key={i}
+						className="_rpKpiValue"
+						title={formatMeasure(val(r, main.key), main, r, full)}
+					>
+						{formatMeasure(val(r, main.key), main, r, big)}
 					</div>
-					{periodsLine ? (
-						<span className="_rpMuted _rpKpiPeriods">{periodsLine}</span>
-					) : null}
-				</div>
-			) : null}
-			{extras.length ? (
-				<div className="_rpKpiMore">
-					{extras.map(m => (
-						<span key={m.key} className="_rpMuted">
-							{m.label ?? m.key}:{' '}
-							{formatMeasure(val(rows[0], m.key), m, rows[0], plain)}
-						</span>
-					))}
-				</div>
-			) : null}
+				))}
+				<div className="_rpMuted">{main.label ?? main.key}</div>
+				{delta ? (
+					<div className="_rpKpiCmp">
+						<div className={`_rpDelta _${delta.dir}`}>
+							<Icon
+								name={
+									delta.dir === 'up'
+										? 'fa-arrow-trend-up'
+										: delta.dir === 'down'
+											? 'fa-arrow-trend-down'
+											: 'fa-minus'
+								}
+							/>
+							{formatMeasure(
+								Math.abs(delta.pct),
+								{ key: '', format: 'PERCENT' },
+								rows[0],
+								{
+									locale: fmt.locale,
+								},
+							)}
+							{/* ADZ-2412: with the run's dates, the days themselves replace "vs previous period" */}
+							{periodsLine ? null : ` vs ${compareLabel!.toLowerCase()}`}
+						</div>
+						{periodsLine ? (
+							<span className="_rpMuted _rpKpiPeriods" title={periodsLine}>
+								{periodsLine}
+							</span>
+						) : null}
+					</div>
+				) : null}
+				{extras.length ? (
+					<div className="_rpKpiMore">
+						{extras.map(m => (
+							<span key={m.key} className="_rpMuted">
+								{m.label ?? m.key}:{' '}
+								{formatMeasure(val(rows[0], m.key), m, rows[0], plain)}
+							</span>
+						))}
+					</div>
+				) : null}
+			</div>
 		</div>
 	);
 }

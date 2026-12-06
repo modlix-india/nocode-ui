@@ -843,6 +843,123 @@ export default function PromptStyle({
 			white-space: normal;
 		}
 
+		/*
+		 * The user's message and its action row (Edit) under it, both on the
+		 * right. The bubble keeps its own look; the wrapper only places it.
+		 */
+		${PREFIX} ._userTurn {
+			align-self: flex-end;
+			max-width: 75%;
+			display: flex;
+			flex-direction: column;
+			align-items: flex-end;
+		}
+
+		${PREFIX} ._userTurn > ._promptMessage._user {
+			max-width: 100%;
+		}
+
+		${PREFIX} ._userTurn._editing {
+			width: 75%;
+		}
+
+		${PREFIX} ._userTurn > ._promptMessage._user._editing {
+			width: 100%;
+			box-sizing: border-box;
+		}
+
+		/*
+		 * The Edit row shows while the mouse is over the message (bubble or the
+		 * row itself), as in Gemini (LZT-2877, tester 04 Dec). It keeps its place
+		 * when hidden, so the chat does not jump on hover, and it shows when the
+		 * pencil has keyboard focus. Touch screens have no hover: shown there.
+		 */
+		${PREFIX} ._userMessageActions {
+			margin-top: 4px;
+			opacity: 0;
+			transition: opacity 0.15s;
+		}
+
+		${PREFIX} ._userTurn:hover ._userMessageActions,
+		${PREFIX} ._userMessageActions:focus-within {
+			opacity: 1;
+		}
+
+		@media (hover: none) {
+			${PREFIX} ._userMessageActions {
+				opacity: 1;
+			}
+		}
+
+		${PREFIX} ._editMessageButton:disabled {
+			opacity: 0.4;
+			cursor: not-allowed;
+		}
+
+		${PREFIX} ._editMessage {
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+		}
+
+		${PREFIX} ._editMessageInput {
+			width: 100%;
+			box-sizing: border-box;
+			resize: vertical;
+			border: none;
+			outline: none;
+			background: transparent;
+			color: inherit;
+			font: inherit;
+			line-height: inherit;
+			padding: 0;
+		}
+
+		${PREFIX} ._editMessageError {
+			font-size: 12px;
+			color: ${t('promptSecondaryFontColor', '#6b6b6b')};
+			white-space: normal;
+		}
+
+		${PREFIX} ._editMessageButtons {
+			display: flex;
+			justify-content: flex-end;
+			gap: 8px;
+		}
+
+		${PREFIX} ._editMessageCancel,
+		${PREFIX} ._editMessageSend {
+			border-radius: 16px;
+			padding: 6px 14px;
+			font-size: 13px;
+			cursor: pointer;
+			border: 1px solid ${t('borderColorNine', '#e5e5e5')};
+			background: ${t('colorSeven', '#fff')};
+			color: ${t('promptFontColor', '#1a1a1a')};
+		}
+
+		${PREFIX} ._editMessageSend {
+			border-color: ${t('promptFontColor', '#1a1a1a')};
+			background: ${t('promptFontColor', '#1a1a1a')};
+			color: ${t('colorSeven', '#fff')};
+		}
+
+		${PREFIX} ._editMessageCancel:disabled,
+		${PREFIX} ._editMessageSend:disabled {
+			opacity: 0.5;
+			cursor: not-allowed;
+		}
+
+		@media (max-width: 640px) {
+			${PREFIX} ._userTurn,
+			${PREFIX} ._userTurn._editing {
+				max-width: 90%;
+			}
+			${PREFIX} ._userTurn._editing {
+				width: 90%;
+			}
+		}
+
 		/* ─── Assistant message ─── */
 		${PREFIX} ._promptMessage._assistant {
 			display: flex;

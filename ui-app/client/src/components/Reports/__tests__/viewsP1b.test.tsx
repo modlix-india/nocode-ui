@@ -129,6 +129,46 @@ test('My tasks: rows with a case open it, rows without do not; Load more appends
 	expect(button('Load more')).toBeUndefined();
 });
 
+test("a column's own link (LZT-2907): its cells open it, the other cells still open the row's link", async () => {
+	const nav = jest.fn();
+	const catalog = {
+		...FIXTURE_CATALOG,
+		sources: {
+			...FIXTURE_CATALOG.sources,
+			myTasks: {
+				...FIXTURE_CATALOG.sources.myTasks,
+				columns: { title: { kind: 'DIMENSION', link: { path: '/tasks?task={_id}' } } },
+			},
+		},
+	};
+	const tasks: ReportSpec = { v: 1, source: 'myTasks', params: { page: 0 }, view: { type: 'TABLE' } };
+	act(() =>
+		root.render(
+			<ReportWidgetView
+				transport={fixtureTransport}
+				runFunction={RUN}
+				catalog={catalog}
+				spec={tasks}
+				onNavigate={nav}
+			/>,
+		),
+	);
+	await settle();
+	const cells = document.body.querySelectorAll('td._rpLinkCell[role="link"]');
+	expect(cells.length).toBe(20);
+	act(() => (cells[0] as HTMLElement).click());
+	expect(nav).toHaveBeenLastCalledWith('/tasks?task=t1', false);
+	expect(nav).toHaveBeenCalledTimes(1);
+	act(() => {
+		cells[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+	});
+	expect(nav).toHaveBeenLastCalledWith('/tasks?task=t2', false);
+	// A cell without a column link still opens the row's link.
+	const plain = document.body.querySelector('tr._rpLinkRow td:not(._rpLinkCell)') as HTMLElement;
+	act(() => plain.click());
+	expect(nav).toHaveBeenLastCalledWith('/caseView/c1', false);
+});
+
 test('a table of cases shows "View all"; View records pages 100 at a time and rows open the case', async () => {
 	const nav = jest.fn();
 	const spec: ReportSpec = {

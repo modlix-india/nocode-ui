@@ -387,6 +387,15 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.BASIC,
 	},
 	{
+		name: 'enableEditMessage',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Enable Edit Message',
+		description:
+			"Show an Edit button under the user's sent messages. It opens the message in place; Send replaces that message and everything after it, and the assistant answers the new text.",
+		defaultValue: true,
+		group: ComponentPropertyGroup.BASIC,
+	},
+	{
 		name: 'enableVoiceInput',
 		schema: SCHEMA_BOOL_COMP_PROP,
 		displayName: 'Enable Voice Input',
@@ -655,6 +664,15 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		displayName: 'Copy Success Icon',
 		description: 'Icon class shown after successful copy.',
 		defaultValue: 'fa fa-check',
+		editor: ComponentPropertyEditor.ICON,
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'editMessageIcon',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Edit Message Icon',
+		description: "Icon class for the Edit button on the user's sent messages.",
+		defaultValue: 'fa fa-pen',
 		editor: ComponentPropertyEditor.ICON,
 		group: ComponentPropertyGroup.ADVANCED,
 	},

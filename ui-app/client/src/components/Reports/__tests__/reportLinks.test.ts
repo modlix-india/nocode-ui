@@ -1,4 +1,5 @@
 import {
+	columnLinkOf,
 	countLinkOf,
 	fillLink,
 	isRowKey,
@@ -42,6 +43,36 @@ describe('link placeholders (CONTRACT 8.0)', () => {
 		expect(rowLinkOf(undefined, { caseId: 'c1' })).toBeUndefined();
 		// Filter and period placeholders may be empty; only row keys gate the link.
 		expect(rowLinkOf({ path: '/c/{_id}?p={filter.productId}' }, { _id: 'x' })).toBe('/c/x?p=');
+	});
+
+	test("a column's own link (LZT-2907): only an app relative path counts", () => {
+		const src = {
+			columns: {
+				overdue: { kind: 'MEASURE', link: { path: '/tasks?due=overdue' } },
+				completed: {
+					kind: 'MEASURE',
+					link: {
+						path: '/tasks?due=completed[&completedFrom={period.fromEpoch}&completedTo={period.toEpoch}]',
+					},
+				},
+				today: { kind: 'MEASURE' },
+				bad: { kind: 'MEASURE', link: { path: '//evil.example/x' } },
+				rel: { kind: 'MEASURE', link: { path: 'tasks' } },
+			},
+		};
+		expect(columnLinkOf(src, 'overdue')?.path).toBe('/tasks?due=overdue');
+		expect(columnLinkOf(src, 'today')).toBeUndefined();
+		expect(columnLinkOf(src, 'missing')).toBeUndefined();
+		expect(columnLinkOf(src, 'bad')).toBeUndefined();
+		expect(columnLinkOf(src, 'rel')).toBeUndefined();
+		expect(columnLinkOf(undefined, 'overdue')).toBeUndefined();
+		// The period goes in as epoch seconds of the first and last second, in the catalog's zone.
+		const href = rowLinkOf(
+			columnLinkOf(src, 'completed'),
+			{ completed: 3 },
+			{ period: { from: '2026-11-05', to: '2026-12-04' }, timeZone: 'Asia/Kolkata' },
+		);
+		expect(href).toBe('/tasks?due=completed&completedFrom=1793817000&completedTo=1796408999');
 	});
 
 	test('single values: EQ / IN with one value and set params; two values or two filters are none', () => {

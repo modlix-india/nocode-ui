@@ -285,6 +285,30 @@ export function mapHistoryToMessages(history: any[], pending?: PendingChoice | n
 	return msgs;
 }
 
+/**
+ * Edit on a sent message (LZT-2877) works on whole turns: a steer joined a turn
+ * that was already running, and cutting the chat back to it would also drop the
+ * message that turn opened with. So a steer gets no Edit, queued or read.
+ */
+export function canEditMessage(msg: Pick<Message, 'id' | 'role' | 'pending'>): boolean {
+	return msg.role === 'user' && !msg.pending && !msg.id.startsWith('steer_');
+}
+
+/**
+ * The server turn a user message opened, for Edit. A reopened chat has it on the
+ * message; a message sent here gets it only on its reply (the `feedback_request`
+ * at the end of the turn), which comes straight after it. Undefined when neither
+ * says (the reply failed, or never came).
+ */
+export function editTurnOf(messages: Message[], messageId: string): number | undefined {
+	const idx = messages.findIndex(m => m.id === messageId);
+	if (idx < 0) return undefined;
+	const msg = messages[idx];
+	if (msg.turnNumber !== undefined) return msg.turnNumber;
+	const next = messages[idx + 1];
+	return next?.role === 'assistant' ? next.turnNumber : undefined;
+}
+
 interface SSEEventContext {
 	assistantMsgId: string;
 	currentText: string;
@@ -1164,6 +1188,8 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 			microphoneIcon = 'fa fa-microphone',
 			microphoneActiveIcon = 'fa fa-stop',
 			enableFeedback = true,
+			enableEditMessage = true,
+			editMessageIcon = 'fa fa-pen',
 			thumbsUpIcon = 'fa fa-thumbs-up',
 			thumbsDownIcon = 'fa fa-thumbs-down',
 			quickActionLayout = '_list',
@@ -3503,6 +3529,92 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 		[isStreaming, handleSteer, handleSend],
 	);
 
+	/**
+	 * Send in the editor of a sent message (LZT-2877): rewrite that turn in place.
+	 *
+	 * The chat lives on the server turn by turn, and the model is fed every saved
+	 * turn on each request. So the server first drops the edited message's turn and
+	 * every turn after it, then this sends the new text as an ordinary message: its
+	 * answer takes the old one's place, here and in the reopened chat. What the
+	 * agent already did on the old messages is not undone. Resolves false (and
+	 * changes nothing here) when the server could not cut the chat back.
+	 */
+	const handleEditMessage = useCallback(
+		async (messageId: string, text: string): Promise<boolean> => {
+			if (isStreaming || readOnly) return false;
+			const idx = messages.findIndex(m => m.id === messageId);
+			if (idx < 0) return false;
+			const original = messages[idx];
+			const sid = sessionIdRef.current ?? sessionId;
+			let remaining: number | undefined;
+
+			if (sid) {
+				const baseUrl = agentBaseUrl(agentEndpoint);
+				const headers = getAuthHeaders();
+				try {
+					let turn = editTurnOf(messages, messageId);
+					if (turn === undefined) {
+						// Its reply never said which turn it was (it failed): ask the
+						// saved chat for the newest turn that opened with this text.
+						// None at all means the server never kept it: nothing to cut.
+						const res = await fetch(
+							`${baseUrl}/sessions/${sid}?limit=${messagesPerPage}&offset=0`,
+							{ headers },
+						);
+						if (!res.ok) return false;
+						const data = await res.json();
+						const hit = [...(data.history ?? [])]
+							.reverse()
+							.find((h: any) => h.user_instruction === original.content);
+						turn = hit?.turn_number;
+					}
+					if (turn !== undefined) {
+						const res = await fetch(`${baseUrl}/sessions/${sid}/truncate`, {
+							method: 'POST',
+							headers,
+							body: JSON.stringify({ from_turn: turn }),
+						});
+						if (!res.ok) return false;
+						const data = await res.json();
+						if (typeof data.total_history === 'number') remaining = data.total_history;
+					}
+				} catch {
+					return false;
+				}
+			}
+
+			const kept = messages.slice(0, idx);
+			setMessages(prev => {
+				const at = prev.findIndex(m => m.id === messageId);
+				return at < 0 ? prev : prev.slice(0, at);
+			});
+			if (remaining !== undefined) {
+				// "Load earlier messages" pages back from the newest saved turn, so
+				// it must count only the turns still here.
+				const keptTurns = new Set(
+					kept.map(m => m.turnNumber).filter(n => n !== undefined),
+				).size;
+				setTotalMessages(remaining);
+				setMessagesOffset(keptTurns - messagesPerPage);
+			}
+			handleSend(
+				text,
+				original.attachments?.filter(a => !a.expired),
+			);
+			return true;
+		},
+		[
+			isStreaming,
+			readOnly,
+			messages,
+			sessionId,
+			agentEndpoint,
+			getAuthHeaders,
+			messagesPerPage,
+			handleSend,
+		],
+	);
+
 	// Flush a message that missed its run (see `queuedSendRef`) the moment this
 	// tab sees the run end. Deliberately not sent while streaming: that is the
 	// 409 this whole path exists to avoid.
@@ -4073,6 +4185,13 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 											onFeedback={handleFeedback}
 											thumbsUpIcon={thumbsUpIcon}
 											thumbsDownIcon={thumbsDownIcon}
+											onEdit={
+												enableEditMessage && !readOnly && canEditMessage(msg)
+													? (text: string) => handleEditMessage(msg.id, text)
+													: undefined
+											}
+											editDisabled={isStreaming}
+											editIcon={editMessageIcon}
 											footer={
 												msg.suggestions && (
 													<SuggestionButtons

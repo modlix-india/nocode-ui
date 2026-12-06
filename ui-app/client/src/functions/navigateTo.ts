@@ -1,4 +1,5 @@
 import { getHref } from '../components/util/getHref';
+import { openWindow } from '../components/util/openWindow';
 import { isLeavingForBeacon } from '../sso/ssoModule';
 
 export interface NavigateOptions {
@@ -45,5 +46,5 @@ export function navigateTo(linkPath: string, options: NavigateOptions = {}): voi
 			window.history.back();
 			setTimeout(() => window.history.forward(), 100);
 		}
-	} else window.open(url, target);
+	} else openWindow(url, target);
 }
