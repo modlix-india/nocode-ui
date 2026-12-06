@@ -689,6 +689,10 @@ export function buildChartConfig(
 			stacked,
 			beginAtZero: style.logScale ? false : style.beginAtZero !== false,
 			...(t === 'STACKED_BAR_100' ? { max: 100 } : {}),
+			// Labels drawn past the end of a bar need room, or the longest bar's label is cut off.
+			...(needs.dataLabels && style.dataLabels === 'outside' && t !== 'STACKED_BAR_100'
+				? { grace: '10%' }
+				: {}),
 			ticks: {
 				color: theme.muted,
 				font,

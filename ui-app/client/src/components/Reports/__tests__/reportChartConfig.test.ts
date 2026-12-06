@@ -157,6 +157,15 @@ test('data labels and reference lines ask for their lazy plugins', () => {
 	expect(build(oneDim, { type: 'BAR' }).options.plugins.datalabels).toEqual({ display: false });
 });
 
+test('labels outside the bars leave room past the longest bar', () => {
+	const out = (type: ReportView['type'], dataLabels?: 'outside' | 'end') =>
+		build(oneDim, { type, y: ['n'], style: dataLabels ? { dataLabels } : {} });
+	expect(out('BAR', 'outside').options.scales.y.grace).toBe('10%');
+	expect(out('FUNNEL', 'outside').options.scales.x.grace).toBe('10%');
+	expect(out('FUNNEL', 'end').options.scales.x.grace).toBeUndefined();
+	expect(out('BAR').options.scales.y.grace).toBeUndefined();
+});
+
 test('trend line is an extra dashed dataset; tooltips list measures not drawn', () => {
 	const c = build(oneDim, { type: 'BAR', y: ['n'], style: { trendLine: true } });
 	const trend = c.data.datasets[c.data.datasets.length - 1];
