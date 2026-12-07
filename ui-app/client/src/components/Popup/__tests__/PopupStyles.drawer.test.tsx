@@ -48,3 +48,37 @@ describe('PopupStyles drawer closing rules', () => {
 		);
 	});
 });
+
+describe('PopupStyles nonModal rules', () => {
+	const css = renderToStaticMarkup(<PopupStyles theme={new Map()} />);
+
+	it('drops the dim and lets pointer events through the backdrop', () => {
+		expect(css).toContain(
+			'._nonModal.backdrop { background: transparent; backdrop-filter: none; pointer-events: none; }',
+		);
+		expect(css).toContain(
+			'._nonModal.backdrop:not(._closing) > .modal { pointer-events: auto; }',
+		);
+	});
+
+	it('still dims every popup without the property (theme default backdrop)', () => {
+		expect(css).toMatch(/\.comp\.compPopup \.backdrop\s*\{[^}]*background:\s*#33333345/);
+	});
+
+	it('scopes every pointer-events: none rule to _nonModal or _closing', () => {
+		const rules = css.split('}').filter(r => r.includes('pointer-events: none'));
+		expect(rules.length).toBe(2);
+		rules.forEach(r =>
+			expect(r.substring(0, r.indexOf('{'))).toMatch(/\._nonModal|\._closing/),
+		);
+	});
+
+	it('wins over the theme backdrop rules by one class', () => {
+		const nonModalAt = css.indexOf('._nonModal.backdrop {');
+		expect(nonModalAt).toBeGreaterThan(-1);
+		// the theme rule is `.comp.compPopup .backdrop`; ours adds ._nonModal to the same element
+		expect(css.substring(css.lastIndexOf('\n', nonModalAt), nonModalAt)).toContain(
+			'.comp.compPopup ',
+		);
+	});
+});
