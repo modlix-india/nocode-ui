@@ -20,7 +20,7 @@ import { SubHelperComponent } from '../HelperComponents/SubHelperComponent';
 import { getTranslations } from '../util/getTranslations';
 import { styleProperties, styleDefaults } from './popupStyleProperties';
 import { IconHelper } from '../util/IconHelper';
-import { popLayer, pushLayer } from '../../shortcuts/layerStack';
+import { currentLayer, popLayer, pushLayer } from '../../shortcuts/layerStack';
 
 // The slide-out runs 200ms (PopupStyles); this only frees a drawer whose animationend is lost.
 const DRAWER_CLOSE_FALLBACK_MS = 400;
@@ -62,6 +62,7 @@ function Popup(props: Readonly<ComponentProps>) {
 			background,
 			restoreFocus,
 			drawer,
+			nonModal,
 		} = {},
 		stylePropertiesWithPseudoStates,
 	} = useDefinition(
@@ -114,7 +115,15 @@ function Popup(props: Readonly<ComponentProps>) {
 		setData(bindingPathPath, false, props.context?.pageName);
 	}, []);
 
-	const handleCloseOnOutsideClick = closeOnOutsideClick ? handleClose : undefined;
+	// A non modal popup has no outside: the page behind is meant to be worked while it is open.
+	const handleCloseOnOutsideClick = closeOnOutsideClick && !nonModal ? handleClose : undefined;
+
+	// Non modal only: the shortcut layer that was current when it opened. A modal opened on top
+	// of it pushes a layer, and Escape then belongs to that modal, not to this popup as well.
+	const baseLayer = useRef(0);
+	React.useEffect(() => {
+		if (isActive && nonModal) baseLayer.current = currentLayer();
+	}, [isActive, nonModal]);
 
 	const handleBubbling = (e: any) => {
 		e.stopPropagation();
@@ -123,6 +132,7 @@ function Popup(props: Readonly<ComponentProps>) {
 	React.useEffect(() => {
 		const escapeHandler = (event: any) => {
 			if (event.key === 'Escape') {
+				if (nonModal && currentLayer() !== baseLayer.current) return;
 				// Used here, so a framed page does not forward it to the popup around it.
 				event.preventDefault();
 				handleClose();
@@ -134,7 +144,7 @@ function Popup(props: Readonly<ComponentProps>) {
 		return () => {
 			document.body.removeEventListener('keyup', escapeHandler);
 		};
-	}, [isActive, closeOnEscape, handleClose]);
+	}, [isActive, closeOnEscape, handleClose, nonModal]);
 
 	// restoreFocus (opt-in): remember what had focus when the popup opened (usually the
 	// button that opened it) and give focus back to it when the popup closes, as a dialog
@@ -155,12 +165,13 @@ function Popup(props: Readonly<ComponentProps>) {
 
 	// While this popup is open, shortcuts registered inside it sit on their own layer
 	// and shortcuts on the page behind stop firing. An open dialog owns Ctrl+S outright
-	// rather than competing with the page for it.
+	// rather than competing with the page for it. A non modal popup pushes no layer: the page
+	// stays in use, so its shortcuts keep firing and the popup's own register beside them.
 	React.useEffect(() => {
-		if (!isActive) return;
+		if (!isActive || nonModal) return;
 		const layer = pushLayer();
 		return () => popLayer(layer);
-	}, [isActive]);
+	}, [isActive, nonModal]);
 
 	// Drawer only: on close, keep the drawer on screen while it slides back out, then let it
 	// go. The close event, focus and shortcuts above still follow isActive at once. A non
@@ -199,7 +210,7 @@ function Popup(props: Readonly<ComponentProps>) {
 				<div className="comp compPopup" style={resolvedStyles.root ?? {}}>
 					<SubHelperComponent definition={props.definition} subComponentName="root" />
 					<div
-						className={`backdrop ${modalPosition}${drawer ? ' _drawer' : ''}${showClosing ? ' _closing' : ''}`}
+						className={`backdrop ${modalPosition}${drawer ? ' _drawer' : ''}${nonModal ? ' _nonModal' : ''}${showClosing ? ' _closing' : ''}`}
 						onClick={showClosing ? undefined : handleCloseOnOutsideClick}
 						style={resolvedStyles.comp ?? {}}
 					>

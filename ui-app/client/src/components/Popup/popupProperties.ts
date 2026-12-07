@@ -83,6 +83,15 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.ADVANCED,
 	},
 	{
+		name: 'nonModal',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Non modal (page stays usable)',
+		description:
+			'When on, the popup does not block the page: no dimmed backdrop, the page behind keeps scrolling and taking clicks, and clicks outside do not close it (only the close button, Escape or a page event do). Page shortcuts keep working. Meant for a side drawer the user keeps open while working the page. Off keeps the modal popup.',
+		defaultValue: false,
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
 		name: 'modelTitle',
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'Title of the modal',
