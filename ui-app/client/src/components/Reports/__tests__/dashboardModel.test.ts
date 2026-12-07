@@ -241,7 +241,33 @@ describe('library actions and caps', () => {
 			seenDefaults: ['d', 'd', 3],
 		})!;
 		expect(Object.keys(n.widgets)).toEqual(['a', 'd']);
-		expect(n.layout).toEqual([{ id: 'a', x: 0, y: 0, w: 12, h: 1 }]);
+		expect(n.layout).toEqual([{ id: 'a', x: 0, y: 0, w: 12, h: 2 }]);
 		expect(n.seenDefaults).toEqual(['d']);
+	});
+
+	test('a saved one row tile is raised to two rows and the tiles below move down (ADZ-2515)', () => {
+		const kpi = { name: 'K', spec: spec() };
+		// The saved layout that overlapped on prod: ctr and conversations resized to one row,
+		// crmBySource right under conversations.
+		const n = normalizeDoc({
+			widgets: { crmLeads: kpi, ctr: kpi, conversations: kpi, crmBySource: kpi, trend: kpi },
+			layout: [
+				{ id: 'crmLeads', x: 0, y: 2, w: 4, h: 2 },
+				{ id: 'ctr', x: 4, y: 2, w: 3, h: 1 },
+				{ id: 'conversations', x: 8, y: 2, w: 2, h: 1 },
+				{ id: 'crmBySource', x: 8, y: 3, w: 4, h: 5 },
+				{ id: 'trend', x: 0, y: 4, w: 8, h: 5 },
+			],
+		})!;
+		const at = (id: string) => n.layout.find(l => l.id === id)!;
+		expect(at('ctr').h).toBe(2);
+		expect(at('conversations').h).toBe(2);
+		expect(at('crmBySource').y).toBeGreaterThanOrEqual(at('conversations').y + 2);
+		for (const a of n.layout)
+			for (const b of n.layout)
+				if (a.id !== b.id)
+					expect(
+						a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h,
+					).toBe(false);
 	});
 });
