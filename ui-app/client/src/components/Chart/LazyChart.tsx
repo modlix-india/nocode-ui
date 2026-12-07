@@ -36,7 +36,7 @@ import { processComponentStylePseudoClasses } from '../../util/styleProcessor';
 import { HelperComponent } from '../HelperComponents/HelperComponent';
 import useDefinition from '../util/useDefinition';
 import { propertiesDefinition, stylePropertiesDefinition } from './chartProperties';
-import { ChartData, makeChartDataFromProperties } from './types/common';
+import { ChartData, makeChartDataFromProperties, rowValuesForPaths } from './types/common';
 import {
 	transformToChartJsData,
 	determineChartJsType,
@@ -57,6 +57,17 @@ import {
 	type LookTheme,
 } from './chartjs/chartLook';
 import { runEvent } from '../util/runEvent';
+import {
+	anySeries,
+	applySeriesToData,
+	applySeriesToOptions,
+	buildTooltipTexts,
+	hoverCrosshairPlugin,
+	rowIndexByLabel,
+	seriesWanted,
+	validExtraLines,
+	type TooltipTexts,
+} from './chartjs/seriesOptIn';
 
 // Register Chart.js components, controllers and plugins
 ChartJS.register(
@@ -88,6 +99,8 @@ ChartJS.register(
 	gradientPlugin,
 	// Draws nothing unless a chart's options carry `plugins.chartLook` (an opt-in look).
 	chartLookPlugin,
+	// Draws nothing unless a chart's options carry `plugins.hoverCrosshair` (hoverCrosshair on).
+	hoverCrosshairPlugin,
 );
 
 /** `buildGeoOptions` lives in the lazily-loaded module, so it is reached through it. */
@@ -367,6 +380,63 @@ export default function LazyChart(props: Readonly<ComponentProps>) {
 		[finalOptions, properties, lookTheme, chartJsData, chartJsType],
 	);
 
+	// Opt-in series extras (dashed lines, crosshair, toggle legend, tooltip rows, tick format).
+	// None set: lookData and lookOptions as they are.
+	const series = seriesWanted(properties);
+	const wantsSeries = anySeries(series);
+	const tooltipTexts: TooltipTexts | undefined = useMemo(() => {
+		if (!series.tooltip || !chartData) return undefined;
+		const extra = validExtraLines(properties.tooltipExtraLines);
+		const rowOf = rowIndexByLabel(
+			(chartJsData as any)?.labels,
+			chartData.dataSetData[0]?.data?.map(d => d.x),
+		);
+		return buildTooltipTexts(
+			rowValuesForPaths(
+				properties.data,
+				properties.tooltipValuePath,
+				locationHistory,
+				pageExtractor,
+			),
+			extra,
+			rowValuesForPaths(
+				properties.data,
+				extra.map(e => e.path),
+				locationHistory,
+				pageExtractor,
+			),
+			rowOf,
+		);
+	}, [
+		series.tooltip,
+		chartData,
+		chartJsData,
+		properties.data,
+		properties.tooltipValuePath,
+		properties.tooltipExtraLines,
+		locationHistory,
+		pageExtractor,
+	]);
+	const seriesData = useMemo(
+		() => (wantsSeries ? applySeriesToData(lookData, properties, chartJsType) : lookData),
+		[wantsSeries, lookData, properties, chartJsType],
+	);
+	const seriesOptions = useMemo(() => {
+		if (!wantsSeries) return lookOptions;
+		const scheme = String(properties.colorScheme ?? '_primary');
+		const name = scheme.length > 1 ? scheme[1].toUpperCase() + scheme.slice(2) : 'Primary';
+		return applySeriesToOptions(
+			lookOptions,
+			properties,
+			{
+				lineColor: getDataFromPath(`Theme.chart${name}XAxisColor`, []),
+				textColor:
+					resolvedStyles?.comp?.color || getDataFromPath('Theme.chartFontColor', []),
+			},
+			tooltipTexts,
+		);
+	}, [wantsSeries, lookOptions, properties, tooltipTexts, resolvedStyles]);
+
 	return (
 		<div
 			className="comp compChart"
@@ -380,8 +450,8 @@ export default function LazyChart(props: Readonly<ComponentProps>) {
 				<Chart
 					ref={chartRef}
 					type={chartJsType}
-					data={lookData}
-					options={lookOptions}
+					data={seriesData}
+					options={seriesOptions}
 					plugins={extraPlugins}
 				/>
 			)}

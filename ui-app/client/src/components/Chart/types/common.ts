@@ -206,6 +206,14 @@ export interface ChartProperties {
 		dataSet?: number;
 		paletteIndex?: number;
 	}>;
+	// Opt-in series extras (chartjs/seriesOptIn.ts). Unset: the chart draws as before.
+	dashedDataSets?: string;
+	hoverCrosshair?: boolean;
+	legendLook?: 'default' | 'toggles';
+	yAxisTickPrefix?: string;
+	yAxisTickCompact?: boolean;
+	tooltipValuePath?: string[];
+	tooltipExtraLines?: Array<{ label?: string; path: string }>;
 }
 
 export interface MakeChartProps {
@@ -826,6 +834,28 @@ function getPathBasedValues<T>(
 	}
 
 	return [...result, ...filler];
+}
+
+/**
+ * Per expression, its value for every data row (rows of `data` in order). An empty
+ * expression gives an empty list. Used by the tooltip extras (chartjs/seriesOptIn.ts).
+ */
+export function rowValuesForPaths(
+	data: any,
+	paths: any,
+	locationHistory: Array<LocationHistory>,
+	pageExtractor: PageStoreExtractor,
+): any[][] {
+	const list = Array.isArray(data)
+		? data
+		: data && typeof data === 'object'
+			? Object.values(data)
+			: [];
+	return extractPaths(paths).map(p =>
+		typeof p === 'string' && p.trim() !== ''
+			? list.map(simpleExtractor(p, locationHistory, pageExtractor))
+			: [],
+	);
 }
 
 export function labelDimensions(data: any[], labelElement: any): Dimension[] {
