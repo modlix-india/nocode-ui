@@ -4,6 +4,7 @@ import {
 	collides,
 	compact,
 	COLS,
+	MIN_H,
 	flowLayout,
 	moveInOrder,
 	moveItem,
@@ -25,9 +26,20 @@ describe('12 column tile grid', () => {
 			x: 8,
 			y: 0,
 			w: 4,
-			h: 1,
+			h: 2,
 		});
 		expect(clampItem({ id: 'a', x: 0, y: 0, w: 40, h: 99 }).w).toBe(COLS);
+	});
+
+	test('no tile is shorter than two rows: a resize stops there', () => {
+		const l = flowLayout([
+			{ id: 'a', x: 0, y: 0, w: 4, h: 2 },
+			{ id: 'b', x: 0, y: 0, w: 4, h: 2 },
+		]);
+		const r = resizeItem(l, 'a', 3, 1);
+		expect(r.find(i => i.id === 'a')).toMatchObject({ w: 3, h: MIN_H });
+		expect(MIN_H).toBe(2);
+		noOverlap(r);
 	});
 
 	test('addItem finds the first free spot', () => {
