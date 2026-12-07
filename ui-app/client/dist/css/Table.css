@@ -21,9 +21,32 @@
 	align-items: flex-start;
 }
 
-/* The empty grid replaces the table body: give it the table's full width, not its text width. */
+/* The empty grid replaces the table body: give it the table's full width, not its text width,
+   and centre what it shows both ways (text only, or a picture, a title and a hint). A page's own
+   style on the empty grid is inline, so a page that lays its empty grid out itself still wins. */
 .comp.compTable > .comp.compTableEmptyGrid {
 	flex: 1;
+	min-height: 200px;
+	justify-content: center;
+	align-items: center;
+	align-content: center;
+	text-align: center;
+}
+
+.comp.compTable > .comp.compTableEmptyGrid._SINGLECOLUMNLAYOUT,
+.comp.compTable > .comp.compTableEmptyGrid:not(._noAnchorGrid) {
+	display: flex;
+	flex-direction: column;
+}
+
+/* With a link the empty grid is a wrapper and its layout sits on the link inside it. */
+.comp.compTable > .comp.compTableEmptyGrid:not(._noAnchorGrid) > ._anchorGrid {
+	flex: 1;
+	align-self: stretch;
+	justify-content: center;
+	align-items: center;
+	align-content: center;
+	text-align: center;
 }
 
 .comp.compTable thead {
