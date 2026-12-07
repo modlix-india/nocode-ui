@@ -211,6 +211,26 @@ export default function TableComponent(props: Readonly<ComponentProps>) {
 		[dataBindingPath],
 	);
 
+	// An empty paged result has no `content` key, so a table bound to `<result>.content` gets
+	// undefined, not [], when nothing matches. Watch the result itself so that case shows the
+	// empty grid too, without showing it before the first result arrives.
+	const pagedResultPath = dataBindingPath?.endsWith('.content')
+		? dataBindingPath.substring(0, dataBindingPath.length - '.content'.length)
+		: undefined;
+	const [pagedResultEmpty, setPagedResultEmpty] = useState(false);
+
+	useEffect(() => {
+		if (!pagedResultPath) {
+			setPagedResultEmpty(false);
+			return;
+		}
+		return addListenerAndCallImmediately(
+			pageExtractor.getPageName(),
+			(_, v) => setPagedResultEmpty(isEmptyPagedResult(v)),
+			pagedResultPath,
+		);
+	}, [pagedResultPath]);
+
 	// Tree mode: expand/collapse state management
 	const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
 	const treeExpandInitialized = useRef(false);
@@ -373,7 +393,7 @@ export default function TableComponent(props: Readonly<ComponentProps>) {
 	const childrenEntries = Object.entries(children ?? {}).filter(e => e[1]);
 	const [selection, setSelection] = useState<any>();
 
-	if (!isLoading && data?.length === 0) {
+	if (!isLoading && isEmptyTableData(data, pagedResultEmpty)) {
 		const entry = childrenEntries
 			.filter(([k]) => pageDefinition.componentDefinition[k])
 			.filter(([k]) => pageDefinition.componentDefinition[k].type === 'TableEmptyGrid');
@@ -1233,6 +1253,21 @@ export default function TableComponent(props: Readonly<ComponentProps>) {
  */
 export type { TreeKeyConfig };
 export { getChildrenKeyAtDepth, getHasChildrenPropertyAtDepth };
+
+/** A paged list result (Spring style page) that came back with no rows. */
+export function isEmptyPagedResult(result: any): boolean {
+	if (!result || typeof result !== 'object' || Array.isArray(result)) return false;
+	return result.empty === true || result.totalElements === 0;
+}
+
+/**
+ * True when the table should show its empty grid: the rows are an empty list, or the rows are
+ * missing because the paged result they come from has no rows (it carries no `content` key).
+ */
+export function isEmptyTableData(data: any, pagedResultEmpty: boolean): boolean {
+	if (data?.length === 0) return true;
+	return (data === undefined || data === null) && pagedResultEmpty;
+}
 
 function computeInitialExpanded(
 	data: any[],
