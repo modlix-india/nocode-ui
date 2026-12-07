@@ -208,12 +208,36 @@ function tickFormatter(prefix: string, compact: boolean, locale?: string) {
 	};
 }
 
+/**
+ * Legend click for the toggle look: a series is shown or hidden at once. chart.js' own click
+ * (`chart.hide`) keeps drawing the series while it fades out, already on the axis that no
+ * longer counts it, so for that second it runs past the top of the chart. Here hidden means
+ * not drawn: the axis rescales without it and only its legend entry is dimmed. Legend items
+ * that are not a data set (pie and doughnut slices) keep chart.js' own click.
+ */
+export function toggleSeriesOnClick(this: any, e: any, item: any, legend: any): void {
+	const chart = legend?.chart;
+	const i = item?.datasetIndex;
+	if (!chart || typeof i !== 'number' || !chart.data?.datasets?.[i]) {
+		const C = chart?.constructor as any;
+		const own =
+			C?.overrides?.[chart?.config?.type]?.plugins?.legend?.onClick ??
+			C?.defaults?.plugins?.legend?.onClick;
+		if (typeof own === 'function') own.call(this, e, item, legend);
+		return;
+	}
+	chart.setDatasetVisibility(i, !chart.isDatasetVisible(i));
+	chart.update();
+}
+
 /** The legend with toggle looks: start aligned, a mark per series, hidden ones dimmed. */
 export function toggleLegend(legend: any, theme: SeriesTheme): any {
 	const labels = legend?.labels ?? {};
 	const own = labels.generateLabels;
 	return {
 		...(legend ?? {}),
+		// A click handler set by the page (or the no-op of disableLegendInteraction) stays.
+		onClick: legend?.onClick ?? toggleSeriesOnClick,
 		align: 'start',
 		labels: {
 			...labels,
