@@ -11,7 +11,8 @@ import type { Plugin } from 'chart.js';
  *   would label every chart on the page.
  * - Annotations (chartjs-plugin-annotation 3.1) must be registered (it registers its element
  *   types on register). Registered, it draws nothing unless a chart's options name
- *   annotations, so other charts are unchanged.
+ *   annotations, so other charts are unchanged. Charts built before it is registered are given
+ *   its state at registration (see `loadAnnotation`).
  * - Zoom and pan (chartjs-plugin-zoom 2.2, with hammerjs for pinch) is handed to the one chart
  *   that wants it, like data labels.
  * - Heatmap (chartjs-chart-matrix 3.1) and treemap (chartjs-chart-treemap 4.2) are new chart
@@ -67,7 +68,15 @@ export function loadAnnotation(): Promise<void> {
 		import(/* webpackChunkName: "chart-annotation" */ 'chartjs-plugin-annotation'),
 		import('chart.js'),
 	]).then(([m, c]) => {
-		c.Chart.register(m.default);
+		// The plugin keeps its per chart state from `beforeInit`. A chart built before the
+		// plugin was registered never had that hook, yet once registered every chart calls the
+		// plugin's draw and event hooks, which then read state that is not there ("reading
+		// 'visibleElements'"); a throw inside chart.js' shared animation frame also stops every
+		// running animation on the page. So the charts already built get the same fresh state now.
+		const plugin = m.default;
+		const builtBefore = Object.values(c.Chart.instances);
+		c.Chart.register(plugin);
+		for (const chart of builtBefore) (plugin as any).beforeInit?.(chart, {}, {});
 	});
 	annotation.catch(() => (annotation = undefined));
 	return annotation;
