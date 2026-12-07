@@ -45,9 +45,14 @@ jest.mock('../../Portal', () => ({
 	default: ({ children }: any) => <div data-testid="portal">{children}</div>,
 }));
 jest.mock('../../Children', () => ({ __esModule: true, default: () => null }));
+const layers = { current: 0, pushed: 0 };
 jest.mock('../../../shortcuts/layerStack', () => ({
-	pushLayer: () => 1,
+	pushLayer: () => {
+		layers.pushed++;
+		return 1;
+	},
 	popLayer: () => undefined,
+	currentLayer: () => layers.current,
 }));
 
 let properties: Record<string, any> = {};
@@ -265,5 +270,163 @@ describe('Popup drawer closing (PLAT-1615)', () => {
 		properties = { designType: '_design1', modalPosition: '_right_top', drawer: true };
 		root = render(host);
 		expect(host.querySelector('.backdrop')).toBeNull();
+	});
+});
+
+describe('Popup nonModal (opt-in)', () => {
+	let host: HTMLDivElement;
+	let root: Root;
+
+	beforeEach(() => {
+		storeValues.clear();
+		listeners.clear();
+		layers.current = 0;
+		layers.pushed = 0;
+		document.body.innerHTML = '';
+		host = document.createElement('div');
+		document.body.append(host);
+	});
+
+	afterEach(() => act(() => root.unmount()));
+
+	const DRAWER = {
+		designType: '_design1',
+		modalPosition: '_right_top',
+		drawer: true,
+		closeOnEscape: true,
+		closeOnOutsideClick: true,
+		showClose: true,
+		closeButtonPosition: 'RIGHT',
+	};
+
+	function click(el: Element) {
+		act(() => {
+			el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		});
+	}
+
+	function escape() {
+		act(() => {
+			document.body.dispatchEvent(
+				new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }),
+			);
+		});
+	}
+
+	describe('without the property (old behaviour)', () => {
+		it('keeps the backdrop class list exactly as before', () => {
+			properties = { ...DRAWER };
+			root = render(host);
+			setOpen(true);
+			expect(host.querySelector('.backdrop')!.className).toBe('backdrop _right_top _drawer');
+		});
+
+		it('closes on a click outside the panel', () => {
+			properties = { ...DRAWER };
+			root = render(host);
+			setOpen(true);
+			click(host.querySelector('.backdrop')!);
+			expect(storeValues.get(OPEN)).toBe(false);
+		});
+
+		it('pushes a shortcut layer so page shortcuts stop', () => {
+			properties = { ...DRAWER };
+			root = render(host);
+			setOpen(true);
+			expect(layers.pushed).toBe(1);
+		});
+
+		it('closes on Escape even with a layer above (old behaviour)', () => {
+			properties = { ...DRAWER };
+			root = render(host);
+			setOpen(true);
+			layers.current = 5;
+			escape();
+			expect(storeValues.get(OPEN)).toBe(false);
+		});
+
+		it('treats nonModal false like no property', () => {
+			properties = { ...DRAWER, nonModal: false };
+			root = render(host);
+			setOpen(true);
+			expect(host.querySelector('.backdrop')!.className).toBe('backdrop _right_top _drawer');
+			click(host.querySelector('.backdrop')!);
+			expect(storeValues.get(OPEN)).toBe(false);
+		});
+	});
+
+	describe('with nonModal on', () => {
+		it('marks the backdrop so CSS drops the dim and lets pointer events through', () => {
+			properties = { ...DRAWER, nonModal: true };
+			root = render(host);
+			setOpen(true);
+			const backdrop = host.querySelector('.backdrop')!;
+			expect(backdrop.classList.contains('_nonModal')).toBe(true);
+			expect(backdrop.classList.contains('_drawer')).toBe(true);
+		});
+
+		it('does not close on a click outside the panel, even with closeOnOutsideClick on', () => {
+			properties = { ...DRAWER, nonModal: true };
+			root = render(host);
+			setOpen(true);
+			click(host.querySelector('.backdrop')!);
+			click(host.querySelector('.modal')!);
+			expect(storeValues.get(OPEN)).toBe(true);
+			expect(host.querySelector('.modal')).not.toBeNull();
+		});
+
+		it('closes with the X button', () => {
+			properties = { ...DRAWER, nonModal: true };
+			root = render(host);
+			setOpen(true);
+			click(host.querySelector('.mio-demoicon-close')!);
+			expect(storeValues.get(OPEN)).toBe(false);
+		});
+
+		it('closes on Escape', () => {
+			properties = { ...DRAWER, nonModal: true };
+			root = render(host);
+			setOpen(true);
+			escape();
+			expect(storeValues.get(OPEN)).toBe(false);
+		});
+
+		it('leaves Escape to a modal opened on top of it', () => {
+			properties = { ...DRAWER, nonModal: true };
+			root = render(host);
+			setOpen(true);
+			layers.current = 3; // a modal popup opened above the drawer
+			escape();
+			expect(storeValues.get(OPEN)).toBe(true);
+			layers.current = 0; // that modal closed
+			escape();
+			expect(storeValues.get(OPEN)).toBe(false);
+		});
+
+		it('closes when the page sets its binding false (page close event)', () => {
+			properties = { ...DRAWER, nonModal: true };
+			root = render(host);
+			setOpen(true);
+			setOpen(false);
+			expect(host.querySelector('.backdrop')!.classList.contains('_closing')).toBe(true);
+		});
+
+		it('pushes no shortcut layer, so page shortcuts keep firing', () => {
+			properties = { ...DRAWER, nonModal: true };
+			root = render(host);
+			setOpen(true);
+			expect(layers.pushed).toBe(0);
+		});
+
+		it('does not take focus from the page', () => {
+			const field = document.createElement('input');
+			document.body.append(field);
+			properties = { ...DRAWER, nonModal: true };
+			root = render(host);
+			setOpen(true);
+			field.focus();
+			click(host.querySelector('.modal')!);
+			expect(document.activeElement).toBe(field);
+		});
 	});
 });
