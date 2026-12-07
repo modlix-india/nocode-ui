@@ -37,13 +37,14 @@ describe('tablet layout', () => {
 		expect(sortLayout(tab).map(t => t.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
 	});
 
-	test('keeps each tile height and never overlaps', () => {
+	test('keeps each tile height (at least two rows) and never overlaps', () => {
 		const tab = tabletLayout([
 			it3('a', 0, 0, 4, 3),
 			it3('b', 4, 0, 4, 1),
 			it3('c', 8, 0, 4, 2),
 		]);
-		expect(tab.map(t => t.h)).toEqual([3, 1, 2]);
+		// A one row tile is raised to two: no widget fits in one row (ADZ-2515).
+		expect(tab.map(t => t.h)).toEqual([3, 2, 2]);
 		for (const p of tab)
 			for (const q of tab)
 				if (p !== q)

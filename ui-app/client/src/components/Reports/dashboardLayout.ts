@@ -12,7 +12,14 @@ import { LayoutItem } from './reportTypes';
 
 export const COLS = 12;
 export const MIN_W = 2;
-export const MIN_H = 1;
+/**
+ * Two rows (2 x ROW_PX + GAP_PX = 156px): no widget fits in one. A widget card is at least
+ * 120px tall (reportStyle `._rpWidget`), so a one row tile (72px) let its card spill over the
+ * tile below, which was painted on top of it (ADZ-2515: a KPI resized to one row hid its value
+ * under "CRM leads by source"). A saved one row tile is raised to two on load (normalizeDoc
+ * clamps and resolves), and the resize handle stops at two.
+ */
+export const MIN_H = 2;
 export const MAX_H = 12;
 
 export function clampItem(it: LayoutItem): LayoutItem {
