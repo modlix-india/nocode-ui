@@ -48,6 +48,19 @@ async function uploadFile(
 // A start location written without its leading slash ('eventtracker/invitationDesign') was joined straight onto
 // the resource type, '/api/files/staticeventtracker/...', which 404s: the browser listed nothing and every upload
 // went nowhere, without a message.
+/**
+ * The files service path that creates `name` inside the folder `path` (LZT-2931): segments joined
+ * with single slashes and each one URI encoded. At the root (`'/'` or `''`) the old template sent
+ * `directory///name` (refused with 400) or no name at all, so Create folder never saved.
+ */
+export function newFolderPath(path: string | undefined, name: string): string {
+	return [...(path ?? '').split('/'), ...name.split('/')]
+		.map(e => e.trim())
+		.filter(e => e !== '')
+		.map(encodeURIComponent)
+		.join('/');
+}
+
 export function withLeadingSlash(location?: string): string | undefined {
 	if (!location) return location;
 	return location.startsWith('/') ? location : '/' + location;
@@ -204,7 +217,9 @@ export default function FileBrowser({
 
 					setInProgress(true);
 					try {
-						let url = `/api/files/${resourceType}/directory/${path === '' ? '/' : path + '/' + newFolderName}`;
+						const folder = newFolderPath(path, newFolderName);
+						if (!folder) return;
+						let url = `/api/files/${resourceType}/directory/${folder}`;
 						if (clientCode) {
 							url += `?clientCode=${clientCode}`;
 						}
