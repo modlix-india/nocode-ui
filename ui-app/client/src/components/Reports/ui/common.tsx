@@ -178,7 +178,8 @@ export function DataTable({
 							>
 								{cols.map(c => {
 									const text = blankIfMissing(r, c) ? '' : formatCell(r, c, fmt);
-									const cell = cellHref && navigate ? cellHref(r, c.key) : undefined;
+									const cell =
+										cellHref && navigate ? cellHref(r, c.key) : undefined;
 									const cls = [
 										c.kind === 'MEASURE' ? '_num' : '',
 										cell ? '_rpLinkCell' : '',
@@ -346,6 +347,8 @@ export function MultiPick({
 	const [open, setOpen] = useState(false);
 	const [options, setOptions] = useState<PickOption[] | undefined>(undefined);
 	const [failed, setFailed] = useState(false);
+	// LZT-2955: the open list has a search box; it starts empty every time the list opens.
+	const [query, setQuery] = useState('');
 	// Labels seen so far, so a pick still reads as its name while the choices reload.
 	const seenLabels = useRef(new Map<string, string>());
 	const lastKey = useRef(optionsKey);
@@ -373,6 +376,11 @@ export function MultiPick({
 		};
 	}, [open, options, loadOptions]);
 	const selected = new Set(values.map(String));
+	const q = query.trim().toLowerCase();
+	// A ticked choice stays listed while a search is on, so a second pick adds to the first.
+	const shown = q
+		? options?.filter(o => selected.has(String(o.value)) || o.label.toLowerCase().includes(q))
+		: options;
 	const text = values.length
 		? values.length === 1
 			? (options?.find(o => String(o.value) === String(values[0]))?.label ??
@@ -389,7 +397,10 @@ export function MultiPick({
 					className="_rpBtn"
 					aria-haspopup="listbox"
 					aria-expanded={open}
-					onClick={() => setOpen(o => !o)}
+					onClick={() => {
+						setQuery('');
+						setOpen(o => !o);
+					}}
 				>
 					{text} <Icon name="fa-chevron-down" />
 				</button>
@@ -400,6 +411,17 @@ export function MultiPick({
 						<button type="button" className="_rpMenuItem" onClick={() => onChange([])}>
 							Clear
 						</button>
+					) : null}
+					{options?.length ? (
+						<input
+							type="search"
+							className="_rpInput _rpPickSearch"
+							placeholder={`Search ${label.toLowerCase()}`}
+							aria-label={`Search ${label}`}
+							value={query}
+							autoFocus
+							onChange={e => setQuery(e.target.value)}
+						/>
 					) : null}
 					<div className="_rpPickList">
 						{!options && !failed ? (
@@ -417,7 +439,12 @@ export function MultiPick({
 								No values
 							</div>
 						) : null}
-						{options?.map(o => (
+						{options?.length && shown?.length === 0 ? (
+							<div className="_rpMuted" style={{ padding: 8 }}>
+								No matches
+							</div>
+						) : null}
+						{shown?.map(o => (
 							<label
 								key={String(o.value)}
 								className={`_rpMenuItem _rpCheck${o.noData ? ' _rpNoData' : ''}`}
