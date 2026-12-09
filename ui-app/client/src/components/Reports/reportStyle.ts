@@ -261,6 +261,7 @@ export function reportCss(prefix: string): string {
 	${P} ._rpBarHead > ._rpPageTitle { display: flex; align-items: center; min-height: 32px; }
 	${P} ._rpBar:not(._rpBarStack) > ._rpPageTitle { align-self: flex-end; display: flex; align-items: center; min-height: 32px; }
 	${P} ._rpPickList { max-height: 260px; overflow: auto; display: flex; flex-direction: column; }
+	${P} ._rpPickSearch { display: block; width: calc(100% - 8px); margin: 4px 4px 6px; box-sizing: border-box; }
 	${P} ._rpLib { display: flex; flex-direction: column; gap: 8px; }
 	${P} ._rpLibRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--rp-surface); border: 1px solid var(--rp-border); border-radius: var(--rp-radius); }
 	${P} ._rpLibName { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 2px; }
