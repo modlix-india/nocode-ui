@@ -177,6 +177,21 @@ export function tabletLayout(ordered: LayoutItem[]): LayoutItem[] {
 	);
 }
 
+/** The tablet's move up / move down row under each card (reportStyle `._rpMove`: 4px + a 28px button). */
+export const MOVE_ROW_PX = 32;
+
+/**
+ * The grid row height on a tablet. The move buttons sit in their own row inside the card, so
+ * with plain rows they took 32px from the card's body: a two row KPI kept 44px for a 70px
+ * number, label and period line, and cut the label in half and the period line off (ADZ-2566).
+ * Each row grows by its share of that row, so a two row tile gets back exactly the body it has
+ * on a desktop, and taller tiles a little more. Without the buttons (a dashboard the user
+ * cannot edit) the rows stay as they are.
+ */
+export function tabletRowPx(rowPx: number, withMoveButtons: boolean): number {
+	return withMoveButtons ? rowPx + Math.ceil(MOVE_ROW_PX / MIN_H) : rowPx;
+}
+
 /**
  * Puts new tiles at the top (a default shipped later, CONTRACT section 5): they flow into
  * rows from the top left, and every existing tile moves down by the height they take.
