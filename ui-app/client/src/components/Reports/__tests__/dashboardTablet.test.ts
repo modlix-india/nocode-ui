@@ -1,4 +1,5 @@
-import { sortLayout, tabletLayout } from '../dashboardLayout';
+import { MIN_H, MOVE_ROW_PX, sortLayout, tabletLayout, tabletRowPx } from '../dashboardLayout';
+import { GAP_PX, ROW_PX } from '../ui/DashboardView';
 import { LayoutItem } from '../reportTypes';
 
 const it3 = (id: string, x: number, y: number, w: number, h = 2): LayoutItem => ({
@@ -51,5 +52,19 @@ describe('tablet layout', () => {
 					expect(
 						p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h,
 					).toBe(false);
+	});
+
+	test('rows grow by the move buttons, so a two row card keeps its desktop body (ADZ-2566)', () => {
+		const tileH = (rowPx: number, h: number) => h * rowPx + (h - 1) * GAP_PX;
+		const row = tabletRowPx(ROW_PX, true);
+		expect(row).toBe(88);
+		// The card loses MOVE_ROW_PX to the buttons and still has what a desktop card has.
+		expect(tileH(row, MIN_H) - MOVE_ROW_PX).toBe(tileH(ROW_PX, MIN_H));
+		for (let h = MIN_H; h <= 12; h++)
+			expect(tileH(row, h) - MOVE_ROW_PX).toBeGreaterThanOrEqual(tileH(ROW_PX, h));
+	});
+
+	test('without move buttons (read only) the rows stay the desktop rows', () => {
+		expect(tabletRowPx(ROW_PX, false)).toBe(ROW_PX);
 	});
 });

@@ -580,7 +580,12 @@ export function buildChartConfig(
 	const natural = t === 'HBAR' || t === 'FUNNEL';
 	const swappable = (BAR_FAMILY.has(t) || LINE_FAMILY.has(t)) && t !== 'COMBO';
 	const horizontal = natural !== (swappable && !!style.swapAxes);
-	if (horizontal) options.indexAxis = 'y';
+	if (horizontal) {
+		options.indexAxis = 'y';
+		// Index mode reads the pointer along x by default; a lying-down chart must read along y,
+		// or the tooltip shows the row whose bar spans the pointer's x (LZT-2953).
+		if (options.interaction) options.interaction.axis = 'y';
+	}
 
 	// Tooltips list every measure of the row, also the ones not drawn.
 	const allMeasures = out.columns.filter(c => c.kind === 'MEASURE' && !c.hidden);
