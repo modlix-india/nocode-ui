@@ -92,6 +92,9 @@ export default function TabsComponent(props: Readonly<ComponentProps>) {
 		? getPathFromLocation(bindingPath, locationHistory, pageExtractor)
 		: undefined;
 	const [hover, setHover] = React.useState<number>(-1);
+	// The tab list takes its hover styles while the pointer is over it, so a page can, say, show
+	// the list's scroll bar only on hover (LZT-2909).
+	const [listHover, setListHover] = React.useState(false);
 
 	const resolvedStyles = processComponentStylePseudoClasses(
 		props.pageDefinition,
@@ -221,7 +224,13 @@ export default function TabsComponent(props: Readonly<ComponentProps>) {
 			<HelperComponent context={props.context} definition={definition} />
 			<div
 				className={`tabsContainer ${tabsPosition}`}
-				style={resolvedStyles.tabsContainer ?? {}}
+				style={
+					(listHover
+						? resolvedStylesWithHover.tabsContainer
+						: resolvedStyles.tabsContainer) ?? {}
+				}
+				onMouseEnter={() => setListHover(true)}
+				onMouseLeave={() => setListHover(false)}
 				role="tablist"
 				aria-orientation={isVertical ? 'vertical' : 'horizontal'}
 				aria-label={
