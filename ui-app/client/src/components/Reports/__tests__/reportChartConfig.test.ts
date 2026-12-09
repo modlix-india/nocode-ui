@@ -80,6 +80,15 @@ test('switching view.type changes only the drawing (same data)', () => {
 		expect(c.data.datasets[0].data).toEqual([2, 5, 3]);
 });
 
+test('a lying-down chart reads the hovered row along y (LZT-2953)', () => {
+	for (const type of ['FUNNEL', 'HBAR'] as const) {
+		const c = build(oneDim, { type, y: ['n'] });
+		expect(c.options.interaction).toMatchObject({ mode: 'index', intersect: false, axis: 'y' });
+	}
+	expect(build(oneDim, { type: 'BAR', y: ['n'] }).options.interaction.axis).toBeUndefined();
+	expect(build(oneDim, { type: 'BAR', y: ['n'], style: { swapAxes: true } } as any).options.interaction.axis).toBe('y');
+});
+
 test('funnel sorts largest first; lollipop adds point markers; combo puts the second measure on a line', () => {
 	expect(build(oneDim, { type: 'FUNNEL', y: ['n'] }).data.labels).toEqual(['B', 'C', 'A']);
 	const lol = build(oneDim, { type: 'LOLLIPOP', y: ['n'] });
