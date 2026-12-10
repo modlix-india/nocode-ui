@@ -202,6 +202,7 @@ export default function LazyAutomationFlow(props: Readonly<ComponentProps>) {
 					<SubHelperComponent definition={definition} subComponentName={name} />
 				)}
 				aside={panel}
+				onAsideClose={() => select(undefined)}
 				emptyMessage={
 					emptyMessage
 						? getTranslations(emptyMessage, pageDefinition.translations)
