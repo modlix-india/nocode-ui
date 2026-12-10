@@ -60,7 +60,16 @@ export function markOpens(
 			out.push({ label: 'Open', href: h, name: m.label ?? m.measure });
 	}
 	if (out.length < 2) return out.map(({ label, href }) => ({ label, href }));
-	return out.map(o => ({ label: o.name ? `Open ${o.name}` : 'Open', href: o.href }));
+	// Two lines with the same legend name still get entries a person can tell apart.
+	const names = out.map(o => o.name ?? '');
+	return out.map((o, i) => ({
+		label: !o.name
+			? `Open ${i + 1}`
+			: names.indexOf(o.name) === names.lastIndexOf(o.name)
+				? `Open ${o.name}`
+				: `Open ${o.name} ${i + 1}`,
+		href: o.href,
+	}));
 }
 
 /** The row key a placeholder reads: `week` for `week.fromEpoch` (LZT-2936), else the name. */
