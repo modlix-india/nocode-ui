@@ -496,6 +496,16 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.ADVANCED,
 	},
 	{
+		// ADZ-1998. Off by default: other chats keep a step that got no result running.
+		name: 'stopEndsSteps',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Stop Ends Steps',
+		description:
+			'With Step Card: when the person presses Stop, or the reply ends while a step still shows as running (it never got its result), that step ends as "Stopped" with a grey mark, the card says "Stopped, 2 of 5 done" and its clock stops. Off: such a step keeps spinning and counting.',
+		defaultValue: false,
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
 		// ADZ-2065. Off by default: other chats keep each block's own open and closed state.
 		name: 'rememberThinking',
 		schema: SCHEMA_BOOL_COMP_PROP,

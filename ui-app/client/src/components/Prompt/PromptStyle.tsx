@@ -1435,6 +1435,18 @@ export default function PromptStyle({
 			background: ${t('surfaceColorOne', '#fbfbf9')};
 		}
 
+		/* ADZ-1998 (Stop Ends Steps): a step the reply was stopped in: a hollow grey dot, a grey mark */
+		${PREFIX} ._statusDot._stopped {
+			background: transparent;
+			border: 1.5px solid ${t('promptTertiaryFontColor', '#8c8a80')};
+		}
+		${PREFIX} ._agentCard._stepCard ._agentCardCheck._stopped {
+			background: ${t('promptTertiaryFontColor', '#8c8a80')};
+		}
+		${PREFIX} ._agentItem._stopped ._agentDoing {
+			color: ${t('promptTertiaryFontColor', '#8c8a80')};
+		}
+
 		${PREFIX} ._agentItem._error ._statusDot._error {
 			border-color: ${t('colorTwelve', '#dc3545')};
 		}

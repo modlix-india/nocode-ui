@@ -30,7 +30,13 @@ import {
 } from './collapseWork';
 import { AgentGroup } from './components/AgentGroup';
 import { StepCard } from './components/StepCard';
-import { StepInfo, buildStepRows, mergeStepInfo, parseStepInfo } from './stepCard';
+import {
+	StepInfo,
+	buildStepRows,
+	mergeStepInfo,
+	parseStepInfo,
+	stopRunningInMessages,
+} from './stepCard';
 import { ThinkingScope, ThinkingShared } from './thinkingShared';
 import {
 	ActionBlock,
@@ -123,6 +129,8 @@ interface ToolCall {
 	updates?: string[]; // accumulated tool_update messages (mini-log)
 	/** The plain words the server wrote for this step (stepCard). */
 	step?: StepInfo;
+	/** ADZ-1998 (Stop Ends Steps): the reply stopped while this step still ran. */
+	stopped?: boolean;
 	/** A saved turn keeps how long the tool took, since its start and end are gone. */
 	durationMs?: number;
 	/** The saved turn's own id for the tool, which a `kind: "step"` record names. */
@@ -1154,6 +1162,7 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 			showToolCalls = true,
 			collapseWork = false,
 			stepCard = false,
+			stopEndsSteps = false,
 			rememberThinking = false,
 			thinkingText = DEFAULT_THINKING_TEXT,
 			errorText = DEFAULT_ERROR_TEXT,
@@ -3591,9 +3600,8 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 			if (remaining !== undefined) {
 				// "Load earlier messages" pages back from the newest saved turn, so
 				// it must count only the turns still here.
-				const keptTurns = new Set(
-					kept.map(m => m.turnNumber).filter(n => n !== undefined),
-				).size;
+				const keptTurns = new Set(kept.map(m => m.turnNumber).filter(n => n !== undefined))
+					.size;
 				setTotalMessages(remaining);
 				setMessagesOffset(keptTurns - messagesPerPage);
 			}
@@ -3726,6 +3734,13 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 			}).catch(() => {});
 		}
 	}, [stopPolling, agentEndpoint, getAuthHeaders, forgetActiveRun, handBackText, releaseStream]);
+
+	// ADZ-1998 (Stop Ends Steps): nothing is streaming any more (Stop, or the reply ended or was
+	// let go of), so a step still drawn as running never gets its result: it ends as stopped.
+	useEffect(() => {
+		if (isStreaming || !stopEndsSteps || !stepCard) return;
+		setMessages(prev => stopRunningInMessages(prev, Date.now()));
+	}, [isStreaming, stopEndsSteps, stepCard]);
 
 	useEffect(() => {
 		return () => {
@@ -4186,8 +4201,11 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 											thumbsUpIcon={thumbsUpIcon}
 											thumbsDownIcon={thumbsDownIcon}
 											onEdit={
-												enableEditMessage && !readOnly && canEditMessage(msg)
-													? (text: string) => handleEditMessage(msg.id, text)
+												enableEditMessage &&
+												!readOnly &&
+												canEditMessage(msg)
+													? (text: string) =>
+															handleEditMessage(msg.id, text)
 													: undefined
 											}
 											editDisabled={isStreaming}
