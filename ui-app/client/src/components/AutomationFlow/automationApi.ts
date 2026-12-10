@@ -100,6 +100,71 @@ export function loadOptions(
 	return optionsCache.get(key)!;
 }
 
+/** Drops the cached lists of one options function (every args), so the next picker asks again. */
+export function forgetOptions(ref: OptionsRef | undefined, appCode?: string): void {
+	if (!ref?.namespace || !ref?.name) return;
+	const base = `${appCode ?? ''}:${ref.namespace}.${ref.name}`;
+	for (const k of Array.from(optionsCache.keys()))
+		if (k === base || k.startsWith(`${base}|`)) optionsCache.delete(k);
+}
+
+const valueCache = new Map<string, Promise<PickOption | undefined>>();
+
+/**
+ * Names for saved values that a picker's list does not hold (LZT-2961): a
+ * product made inactive, or one added after the list was fetched. Asks the
+ * options function once for exactly those values (`{values: [...]}`); a
+ * function that knows `values` answers them even when inactive (labelled so),
+ * one that does not answers its usual list, which names only what it holds.
+ * Each value is asked once per page load; a failed call is asked again later.
+ * The lists cached for the function are dropped too, as one of them was stale.
+ */
+export function resolveOptionValues(
+	ref: OptionsRef | undefined,
+	appCode: string | undefined,
+	values: any[],
+): Promise<PickOption[]> {
+	if (!ref?.namespace || !ref?.name) return Promise.resolve([]);
+	const fn = `${appCode ?? ''}:${ref.namespace}.${ref.name}`;
+	const want = Array.from(
+		new Set(values.filter(v => v !== undefined && v !== null && v !== '').map(v => String(v))),
+	);
+	const missing = want.filter(v => !valueCache.has(`${fn}#${v}`));
+	if (missing.length) {
+		const asked: Promise<PickOption[] | null> = axios
+			.post(
+				`api/core/function/execute/${encodeURIComponent(ref.namespace)}/${encodeURIComponent(ref.name)}`,
+				{ values: missing },
+				{ headers: headers(appCode) },
+			)
+			.then(r => optionsFromResponse(r.data))
+			.catch(() => null);
+		for (const v of missing) {
+			const k = `${fn}#${v}`;
+			valueCache.set(
+				k,
+				asked.then(list => {
+					if (list === null) {
+						valueCache.delete(k);
+						return undefined;
+					}
+					return list.find(o => String(o.value) === v);
+				}),
+			);
+		}
+		forgetOptions(ref, appCode);
+	}
+	return Promise.all(want.map(v => valueCache.get(`${fn}#${v}`)!)).then(
+		found => found.filter(Boolean) as PickOption[],
+	);
+}
+
+/** Test hook: forget every cached list and value name. */
+export function clearOptionCaches(): void {
+	optionsCache.clear();
+	valueCache.clear();
+}
+
 /**
  * A KIRun function definition by namespace and name, the way the KIRun editor's
  * repositories find one (`/api/{core|ui}/functions/repositoryFind`): server
