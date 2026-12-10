@@ -437,6 +437,9 @@ export function StylePanel({
 				</div>
 			) : null}
 
+			{type === 'LIST'
+				? check('Wrap long rows', style.wrapRows, v => set({ wrapRows: v || undefined }))
+				: null}
 			{select(
 				'Density',
 				style.density,
