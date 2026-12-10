@@ -441,6 +441,21 @@ export interface PageDefinition {
 
 			[key: string]: ComponentProperty<string> | undefined;
 		};
+		/**
+		 * The page's social preview (PLAT-1776), apart from `seo`: the card a shared link to
+		 * this page shows. Plain values, not ComponentProperty: only the SSR renderer reads it
+		 * (ssr/src/render/preview.ts), for crawlers, which run no script.
+		 *
+		 * Fields left out come from the app's `properties.og`. No `type`: a page with a
+		 * preview is always `og:type` website.
+		 *
+		 * `data` names where the record behind a URL comes from (a server function called
+		 * without a sign-in as the URL's client; `params` from URL tokens such as
+		 * `{{pathParts.1}}`; `fields` maps its answer). `card` draws that record's fields as
+		 * text on a background at fixed positions; it needs `data`. When the record is not
+		 * found, `onMissing` "app" (the default) shows the app's card.
+		 */
+		preview?: PagePreview;
 		classes?: { [key: string]: StyleClassDefinition };
 		[key: string]: any;
 	};
@@ -462,4 +477,47 @@ export interface LocationHistory {
 	index: number | string;
 	pageName: string;
 	componentKey: string;
+}
+
+/** A page's social preview card (PLAT-1776). See `PageDefinition.properties.preview`. */
+export interface PagePreview {
+	title?: string;
+	description?: string;
+	siteName?: string;
+	locale?: string;
+	image?: { url?: string; alt?: string; width?: number; height?: number };
+	twitter?: { card?: 'summary_large_image' | 'summary'; site?: string; creator?: string };
+	data?: {
+		/** `site` (default): one client per site, read as the URL's client. `share`: phase 2. */
+		context?: 'site' | 'share';
+		/** `Namespace.Name` of a server function. */
+		function?: string;
+		/** Function inputs: literal values or `{{path}}`, `{{pathParts.N}}`, `{{query.x}}`, `{{appCode}}`, `{{clientCode}}`. */
+		params?: Record<string, unknown> | Array<{ name: string; value: unknown }>;
+		/** Preview field name to a dotted path in the function's answer, e.g. `title: "post.title"`, or the list form `[{ name, path }]` the AppBuilder screen writes. */
+		fields?: Record<string, string> | Array<{ name: string; path: string }>;
+		onMissing?: 'app' | 'page';
+	};
+	card?: {
+		background?: string;
+		width?: number;
+		height?: number;
+		texts?: Array<{
+			/** `{{field}}` from `data.fields`, with literal text around it if wanted. */
+			value: string;
+			x: number;
+			y: number;
+			width: number;
+			height: number;
+			size?: number;
+			minSize?: number;
+			maxLines?: number;
+			font?: string;
+			weight?: number;
+			color?: string;
+			align?: 'left' | 'center' | 'right';
+			valign?: 'top' | 'middle' | 'bottom';
+			lineHeight?: number;
+		}>;
+	};
 }
