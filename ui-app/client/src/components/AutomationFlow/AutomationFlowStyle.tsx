@@ -43,6 +43,9 @@ ${PREFIX} {
 	--_afCardRadius: 10px;
 	--_afGap: 18px;
 	--_afPanelWidth: 340px;
+	/* LZT-2938: every card is one width, so a DO or IF card never narrows as steps are added;
+	   a branch that needs more room makes the flow scroll sideways instead of squeezing cards. */
+	--_afCardWidth: 340px;
 	--_afRailX: 11px;
 	--_afIndent: 30px;
 
@@ -62,7 +65,7 @@ ${PREFIX} ._afRoot { display: flex; gap: 20px; align-items: flex-start; min-widt
 /* The flow column is a container too: the lane rule under "narrow" then measures the
    column, so the lanes stack when the column is narrow (beside an open side panel in a
    narrow editor), while the panel rule still measures the whole component. */
-${PREFIX} ._afFlow { flex: 1; min-width: 0; overflow-x: auto; padding: 4px 2px 8px; container-type: inline-size; }
+${PREFIX} ._afFlow { flex: 1; min-width: 0; overflow-x: auto; padding: 4px 2px 8px; container-type: inline-size; isolation: isolate; }
 ${PREFIX} ._afEmpty { color: var(--_afInkMuted); padding: 12px 0; }
 
 /* ── the rail ── */
@@ -145,8 +148,10 @@ ${PREFIX} ._afCard {
 	border: 1px solid var(--_afBorder);
 	border-left: 3px solid var(--_afKind, var(--_afBorder));
 	border-radius: var(--_afCardRadius);
-	max-width: 560px;
+	width: var(--_afCardWidth);
+	max-width: 100%;
 	min-width: 0;
+	box-sizing: border-box;
 }
 ${PREFIX} ._afCard::before {
 	content: '';
@@ -192,9 +197,10 @@ ${PREFIX} ._afVerb {
 	letter-spacing: 0.06em;
 	color: var(--_afKind, var(--_afInkMuted));
 }
-${PREFIX} ._afBody { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-${PREFIX} ._afTitle { font-weight: 600; overflow-wrap: anywhere; }
-${PREFIX} ._afSentence { overflow-wrap: anywhere; }
+${PREFIX} ._afBody { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
+/* Words wrap whole; only a single word longer than the line is broken. */
+${PREFIX} ._afTitle { font-weight: 600; overflow-wrap: break-word; word-break: normal; }
+${PREFIX} ._afSentence { overflow-wrap: break-word; word-break: normal; }
 ${PREFIX} ._afChip {
 	display: inline-block;
 	padding: 0 7px;
@@ -257,7 +263,8 @@ ${PREFIX} ._afLane {
 	display: flex;
 	flex-direction: column;
 	flex: 1 1 0;
-	min-width: 220px;
+	/* a lane is never narrower than the cards in it (LZT-2938) */
+	min-width: max-content;
 	padding-top: 10px;
 	padding-right: 16px;
 }
@@ -309,6 +316,7 @@ ${PREFIX} ._afPanel {
 	border-radius: var(--_afCardRadius);
 	position: sticky;
 	top: 8px;
+	z-index: 1;
 }
 ${PREFIX} ._afPanelHead { display: flex; align-items: center; gap: 8px; }
 ${PREFIX} ._afPanelTitle { flex: 1; font-weight: 600; }
@@ -392,6 +400,8 @@ ${PREFIX} ._afLinkButton {
 /* ── compact (the chat) ── */
 ${PREFIX} ._compact { font-size: 13px; }
 ${PREFIX} ._compact ._afCardMain { padding: 6px 10px; }
+${PREFIX} ._compact ._afCard { width: auto; max-width: 560px; }
+${PREFIX} ._compact ._afLane { min-width: 220px; }
 ${PREFIX} ._compact { --_afGap: 12px; }
 
 /* ── narrow: lanes stack with an indent, the rail stays on the left ── */
@@ -400,6 +410,7 @@ ${PREFIX} ._compact { --_afGap: 12px; }
 	${PREFIX} ._afPanel { width: 100%; flex-basis: auto; position: static; }
 	${PREFIX} ._afLanes { flex-direction: column; margin-left: calc(var(--_afRailX) - var(--_afIndent) + 14px); gap: 6px; }
 	${PREFIX} ._afLane { min-width: 0; padding-right: 0; border-top: 0 !important; border-bottom: 0 !important; }
+	${PREFIX} ._afCard { width: 100%; }
 	${PREFIX} ._afLane::before { bottom: 0 !important; height: auto !important; }
 }
 @media (max-width: 600px) {
@@ -407,6 +418,7 @@ ${PREFIX} ._compact { --_afGap: 12px; }
 	${PREFIX} ._afPanel { width: 100%; flex-basis: auto; position: static; }
 	${PREFIX} ._afLanes { flex-direction: column; margin-left: calc(var(--_afRailX) - var(--_afIndent) + 14px); gap: 6px; }
 	${PREFIX} ._afLane { min-width: 0; padding-right: 0; border-top: 0 !important; border-bottom: 0 !important; }
+	${PREFIX} ._afCard { width: 100%; }
 	${PREFIX} ._afLane::before { bottom: 0 !important; height: auto !important; }
 }
 ` + processStyleDefinition(PREFIX, styleProperties, styleDefaults, theme);
