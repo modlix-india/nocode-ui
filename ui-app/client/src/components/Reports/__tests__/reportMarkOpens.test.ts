@@ -34,6 +34,14 @@ describe('markOpens', () => {
 			{ label: 'Open', href: '/deals?d=2026-11-23' },
 		]);
 	});
+	test('lines with the same name are numbered', () => {
+		const a = { row, measure: 'won', label: 'Count' };
+		const b = { row, measure: 'lost', label: 'Count' };
+		expect(markOpens({ ...a, spot: [a, b] }, href).map(o => o.label)).toEqual([
+			'Open Count 1',
+			'Open Count 2',
+		]);
+	});
 	test('no link, no Open', () => {
 		expect(markOpens({ row: {} }, () => undefined)).toEqual([]);
 	});
