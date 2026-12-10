@@ -122,6 +122,8 @@ export interface MarkTarget {
 	series?: ReportColumn;
 	/** Present when the clicked dataset is one series value of a pivot. */
 	seriesValue?: any;
+	/** The measure the clicked dataset draws (LZT-2936: `{_measure}` in a mark link). */
+	measure?: string;
 }
 
 export interface MarkActions {
