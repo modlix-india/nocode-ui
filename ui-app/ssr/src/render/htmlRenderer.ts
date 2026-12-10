@@ -11,9 +11,23 @@ import {
 	type SeoValue,
 } from '../api/client.js';
 import { assignmentSetCookie, isDesignUrl, resolveRoute } from '../resolver/pageRouting.js';
-import { getCachedData, setCachedData, generateAppCacheKey, generateCacheKey, getCachedHtml, setCachedHtml, getCachedGzippedHtml, admitPathEntry } from '../cache/redis.js';
+import { getCachedData, setCachedData, generateAppCacheKey, generateCacheKey, getCachedHtml, setCachedHtml, getCachedGzippedHtml, admitPathEntry, getRedisClient } from '../cache/redis.js';
 import { derivedNodes, isoInstant, jsonLdNodes, jsonLdScripts, type Crumb } from './structuredData.js';
-import { lookupPath, pathCacheKey, MAX_PATH_ENTRIES, type PathHead, type PathLookup } from './seoPaths.js';
+import { lookupPath, pathCacheKey, MAX_PATH_ENTRIES, type PathHead, type PathLookup, type SourceOptions } from './seoPaths.js';
+import {
+	cardFields,
+	cardFor,
+	cardUrl,
+	declaresPreviewData,
+	drawCard,
+	lookupPreview,
+	previewOf,
+	urlTokens,
+	CARD_CACHE_PREFIX,
+	CARD_CACHE_TTL,
+	type PreviewDef,
+	type PreviewLookup,
+} from './preview.js';
 import { modlixNotFoundHtml } from './notFoundPage.js';
 import { getConfig } from '../config/configLoader.js';
 import logger from '../config/logger.js';
@@ -412,6 +426,10 @@ export interface MetaRenderContext {
 	notFound?: boolean;
 	/** A non-default language asked for with `?lang=` (requestedLanguage.ts): `<html lang>` and a self canonical. */
 	lang?: string;
+	/** The record behind this URL, for a page with `preview.data` (render/preview.ts, PLAT-1776). */
+	preview?: PreviewLookup;
+	/** That record's drawn card: served from this URL with `?_card=<hash>`. */
+	card?: { hash: string; width: number; height: number };
 }
 
 /** Whether the page needs an authority to view, which makes it a signed in page. */
@@ -528,21 +546,56 @@ export function resolveOg(
 	// A `seo.paths` entry speaks for its own URL, so each of its values beats the page's.
 	const ph = ctx.pathHead ?? {};
 
-	const canonicalBase = canonicalBaseOf(application);
+	// The page's own social preview (PLAT-1776), apart from `seo`. A page that reads a record per
+	// URL and could not find one shows the app's card by default (`onMissing: "app"`): neither
+	// this page's preview nor its older `seo.og*` keys, which describe the page rather than the
+	// record. `onMissing: "page"` keeps them.
+	const declared = previewOf(page);
+	const lookup = ctx.preview ?? { kind: 'none' };
+	const noRecord = declaresPreviewData(page) && (lookup.kind === 'missing' || lookup.kind === 'unknown');
+	const appOnly = noRecord && (declared?.data?.onMissing ?? 'app') !== 'page';
+	const pv: PreviewDef = appOnly ? {} : declared ?? {};
+	const rec: Record<string, string> = lookup.kind === 'found' ? lookup.fields : {};
+	// The older page level card keys under `seo`, read below `preview` so live pages keep their cards.
+	const sOg = (key: string): string => (appOnly ? '' : s(key));
+	const t = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 
-	const image = absolutise(firstOf(ph.image, s('ogImage'), og?.image?.url), canonicalBase);
-	const title = firstOf(ph.title, s('ogTitle'), og?.title, page?.properties?.title?.name?.value, appTitle);
-	const description = firstOf(ph.description, s('ogDescription'), s('description'), og?.description);
+	const canonicalBase = canonicalBaseOf(application);
 
 	// A page reached at its own path, expressed against the canonical origin
 	// rather than the host that happened to ask. The HTML cache key carries no
 	// host, so one cached document is served to every domain the app answers on,
 	// and a host-derived value would be whichever host missed the cache first.
-	// The page's own `ogUrl` names the page, so it does not stand for any one of its paths.
-	const ownUrl = absolutise(firstOf(ph.canonical, ctx.path ? '' : s('ogUrl')), canonicalBase);
 	const path = isHomePage(ctx, application)
 		? '/'
 		: `/${ctx.pageName}${ctx.path ? `/${encodePath(ctx.path)}` : ''}`;
+
+	const card = !appOnly && ctx.card ? ctx.card : undefined;
+	const cardImage = card ? absolutise(cardUrl(path, card.hash), canonicalBase) : '';
+	const image = cardImage || absolutise(firstOf(rec.image, ph.image, t(pv.image?.url), sOg('ogImage'), og?.image?.url), canonicalBase);
+	// A picture from the record or the path's own head (a blog post's `image`) is not the page's or the
+	// app's picture, so their alt, type and size do not describe it: it carries only what came with it.
+	const ownImage = !cardImage && !!firstOf(rec.image, ph.image);
+	const title = firstOf(
+		rec.title,
+		ph.title,
+		t(pv.title),
+		sOg('ogTitle'),
+		og?.title,
+		appOnly ? '' : page?.properties?.title?.name?.value,
+		appTitle,
+	);
+	const description = firstOf(
+		rec.description,
+		ph.description,
+		t(pv.description),
+		sOg('ogDescription'),
+		sOg('description'),
+		og?.description,
+	);
+
+	// The page's own `ogUrl` names the page, so it does not stand for any one of its paths.
+	const ownUrl = absolutise(firstOf(ph.canonical, ctx.path ? '' : s('ogUrl')), canonicalBase);
 	const url = firstOf(ownUrl, canonicalBase ? `${canonicalBase}${path}` : '');
 	const robots = ctx.signedIn ? 'noindex, nofollow' : ctx.notFound ? 'noindex' : '';
 
@@ -552,26 +605,49 @@ export function resolveOg(
 		// emitted separately from everything else here.
 		charset: firstOf(s('charset'), 'utf-8'),
 		title,
-		type: firstOf(s('ogType'), og?.type, 'website'),
+		// A page with its own preview has no type of its own: every card is a website card.
+		type: declared && !appOnly ? 'website' : firstOf(sOg('ogType'), og?.type, 'website'),
 		image,
-		imageAlt: firstOf(s('ogImageAlt'), og?.image?.alt),
-		imageType: firstOf(s('ogImageType'), og?.image?.type),
-		imageWidth: firstOf(s('ogImageWidth'), og?.image?.width),
-		imageHeight: firstOf(s('ogImageHeight'), og?.image?.height),
+		...(cardImage
+			? {
+					imageAlt: title,
+					imageType: 'image/jpeg',
+					imageWidth: String(card!.width),
+					imageHeight: String(card!.height),
+				}
+			: ownImage
+			? {
+					imageAlt: firstOf(rec.image ? rec.imageAlt : '', title),
+					imageType: rec.image ? firstOf(rec.imageType) : '',
+					imageWidth: rec.image ? firstOf(rec.imageWidth) : '',
+					imageHeight: rec.image ? firstOf(rec.imageHeight) : '',
+				}
+			: {
+					imageAlt: firstOf(t(pv.image?.alt), sOg('ogImageAlt'), og?.image?.alt),
+					imageType: firstOf(sOg('ogImageType'), og?.image?.type),
+					imageWidth: firstOf(t(pv.image?.width), sOg('ogImageWidth'), og?.image?.width),
+					imageHeight: firstOf(t(pv.image?.height), sOg('ogImageHeight'), og?.image?.height),
+				}),
 		url,
 		description,
-		siteName: firstOf(s('ogSiteName'), og?.siteName, appTitle),
-		locale: firstOf(s('ogLocale'), og?.locale),
+		siteName: firstOf(rec.siteName, t(pv.siteName), sOg('ogSiteName'), og?.siteName, appTitle),
+		locale: firstOf(t(pv.locale), sOg('ogLocale'), og?.locale),
 		localeAlternate: (og?.localeAlternate ?? []).map(a => (a ?? '').toString().trim()).filter(Boolean),
-		determiner: firstOf(s('ogDeterminer'), og?.determiner),
+		determiner: firstOf(sOg('ogDeterminer'), og?.determiner),
 		// X reads og:* for everything except the card layout, which only
 		// twitter:card selects. Defaulted from whether an image resolved,
 		// because summary_large_image with no image renders as a blank plate.
-		twitterCard: firstOf(s('twitterCard'), og?.twitter?.card, image ? 'summary_large_image' : 'summary'),
-		twitterSite: firstOf(s('twitterSite'), og?.twitter?.site),
-		twitterCreator: firstOf(s('twitterCreator'), og?.twitter?.creator),
+		twitterCard: firstOf(
+			cardImage ? 'summary_large_image' : '',
+			t(pv.twitter?.card),
+			sOg('twitterCard'),
+			og?.twitter?.card,
+			image ? 'summary_large_image' : 'summary',
+		),
+		twitterSite: firstOf(t(pv.twitter?.site), sOg('twitterSite'), og?.twitter?.site),
+		twitterCreator: firstOf(t(pv.twitter?.creator), sOg('twitterCreator'), og?.twitter?.creator),
 		fbAppId: firstOf(og?.fbAppId),
-		article: ARTICLE_KEYS.map(([key, tag]) => [tag, s(key)] as [string, string]).filter(e => !!e[1]),
+		article: ARTICLE_KEYS.map(([key, tag]) => [tag, sOg(key)] as [string, string]).filter(e => !!e[1]),
 		plain: PLAIN_META_KEYS.map(([key, name]) => {
 			// A signed in page is never indexed, whatever its own robots says (PLAT-1549).
 			if (key === 'robots' && robots) return [name, robots] as [string, string];
@@ -923,7 +999,7 @@ function generateHtml(
 	/** The width the page is server-rendered at; the browser's first render must use it. */
 	deviceWidth?: number,
 	/** What the request made of the page: its path entry, signed in or not found. */
-	head: Pick<MetaRenderContext, 'path' | 'pathHead' | 'signedIn' | 'notFound' | 'lang'> = {}
+	head: Pick<MetaRenderContext, 'path' | 'pathHead' | 'signedIn' | 'notFound' | 'lang' | 'preview' | 'card'> = {}
 ): string {
 	// The client reads this to know which surface it is on, and SSR is the only
 	// thing that writes the shell on this path -- IndexHTMLService never runs
@@ -1403,6 +1479,23 @@ export async function handlePageRequest(
 		});
 	}
 
+	// A record's preview card picture (PLAT-1776): the shared URL with `?_card=<hash>`, which the
+	// og:image of that URL names. Served before the HTML cache, which knows nothing of pictures.
+	const cardParam = url.searchParams.get('_card');
+	if (cardParam !== null) {
+		await serveCard(res, cardParam, {
+			application,
+			pageName: actualPageName,
+			urlPageName,
+			urlPath,
+			search: url.searchParams,
+			codes,
+			fetchOptions,
+			cookieTheme,
+		});
+		return;
+	}
+
 	// Draw the page itself (render/serverRender.ts) for anonymous visitors only: a signed-in
 	// visitor's page is never cached and the client renders it fresh (it skips hydration when it
 	// holds a token). The width is part of the key: its markup is resolved for that width.
@@ -1574,12 +1667,25 @@ export async function handlePageRequest(
 		}
 		return;
 	}
-	const head: Pick<MetaRenderContext, 'path' | 'pathHead' | 'signedIn' | 'lang'> = {
+	// The record behind this URL, for a page whose social preview reads one (PLAT-1776). Not for a
+	// signed in page: its records are not public, and a crawler is shown the login page.
+	const previewLookup: PreviewLookup = signedIn
+		? { kind: 'none' }
+		: await lookupPreview(data.page, urlTokens(urlPageName, urlPath, url.searchParams, codes), fetchOptions);
+	const recordCard =
+		previewLookup.kind === 'found'
+			? cardFor(previewOf(data.page), cardFields(data.page, data.application, previewLookup.fields))
+			: undefined;
+	const head: Pick<MetaRenderContext, 'path' | 'pathHead' | 'signedIn' | 'lang' | 'preview' | 'card'> = {
 		signedIn,
 		...(pageLang ? { lang: pageLang } : {}),
 		...(lookup.kind === 'found' ? { path: urlPath, pathHead: lookup.head } : {}),
 		// The source did not answer: the URL is still this path's, only without its own values.
 		...(lookup.kind === 'unknown' ? { path: urlPath } : {}),
+		// A record per URL makes the URL its own document, like a `seo.paths` page.
+		...(previewLookup.kind !== 'none' && urlPath ? { path: urlPath } : {}),
+		...(previewLookup.kind !== 'none' ? { preview: previewLookup } : {}),
+		...(recordCard ? { card: { hash: recordCard.hash, width: recordCard.width, height: recordCard.height } } : {}),
 	};
 
 	// Build result
@@ -1630,12 +1736,14 @@ export async function handlePageRequest(
 	// A page that declares `seo.paths` is stored per path only (even its own bare URL, under the
 	// empty path), so a cached copy of one path can never answer for another. A path whose
 	// source did not answer is not stored, nor one past the page's entry cap.
-	const pathed = lookup.kind !== 'none';
+	const pathed = lookup.kind !== 'none' || previewLookup.kind !== 'none';
 	const servedCacheKey = pathed ? pathCacheKey(pageCacheKey, urlPath) : pageCacheKey;
 	const storable =
 		!isAuthenticated &&
 		!isDesign &&
 		lookup.kind !== 'unknown' &&
+		// A record whose function did not answer gets the app's card this time, and the next try asks again.
+		previewLookup.kind !== 'unknown' &&
 		// A crawler's copy that could not be drawn (busy, slow) is not kept: the next one draws.
 		!(renderBot && renderMissed) &&
 		(!pathed || (await admitPathEntry(pageCacheKey, servedCacheKey, MAX_PATH_ENTRIES, config.cache.ttlSeconds)));
@@ -1673,6 +1781,97 @@ export async function handlePageRequest(
 
 	res.writeHead(200);
 	res.end(generatedHtml);
+}
+
+/**
+ * A record's preview card picture (PLAT-1776), for `?_card=<hash>` on the shared URL.
+ *
+ * The page's definition, the record and the card are read again rather than trusted from the
+ * URL: the hash only says which picture a crawler was told about, and the picture served is
+ * always the current one for this URL. Drawn by the AI service and kept a day under its own
+ * hash. When there is no card to draw (no record, no card, a failure), the app's own card
+ * picture is answered with a redirect, and failing that a 404.
+ */
+async function serveCard(
+	res: ServerResponse,
+	requested: string,
+	ctx: {
+		application: ApplicationDefinition | null;
+		pageName: string;
+		urlPageName: string;
+		urlPath: string;
+		search: URLSearchParams;
+		codes: { appCode: string; clientCode: string };
+		fetchOptions: SourceOptions & Record<string, unknown>;
+		cookieTheme: string | undefined;
+	},
+): Promise<void> {
+	// The cache is a help, never a requirement: a Redis that is down or refuses us must not
+	// stop a card from being drawn.
+	const redis = getRedisClient();
+	const kept = async (hash: string): Promise<Buffer | null> => {
+		try {
+			return await redis.getBuffer(CARD_CACHE_PREFIX + hash);
+		} catch {
+			return null;
+		}
+	};
+	const keep = async (hash: string, picture: Buffer): Promise<void> => {
+		try {
+			await redis.setex(CARD_CACHE_PREFIX + hash, CARD_CACHE_TTL, picture);
+		} catch {
+			// not kept; the next request draws it again
+		}
+	};
+	const hashOk = /^[0-9a-f]{16}$/.test(requested);
+	const send = (picture: Buffer, hash: string) => {
+		res.setHeader('Content-Type', 'image/jpeg');
+		res.setHeader('Cache-Control', 'public, max-age=86400');
+		res.setHeader('ETag', `"${hash}"`);
+		res.setHeader('X-Cache-Status', 'CARD');
+		res.writeHead(200);
+		res.end(picture);
+	};
+	const fallback = () => {
+		const og = ctx.application?.properties?.og;
+		const target = absolutise(String(og?.image?.url ?? ''), canonicalBaseOf(ctx.application));
+		if (target) {
+			res.writeHead(302, { Location: target, 'Cache-Control': 'public, max-age=300' });
+		} else {
+			res.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=300' });
+		}
+		res.end();
+	};
+
+	try {
+		if (hashOk) {
+			const cached = await kept(requested);
+			if (cached?.length) return send(cached, requested);
+		}
+
+		const data = await fetchAllPageData(ctx.pageName, ctx.fetchOptions as any, ctx.cookieTheme, ctx.application);
+		if (!data.page || hasPermission(data.page) || !declaresPreviewData(data.page)) return fallback();
+		const found = await lookupPreview(
+			data.page,
+			urlTokens(ctx.urlPageName, ctx.urlPath, ctx.search, ctx.codes),
+			ctx.fetchOptions,
+		);
+		if (found.kind !== 'found') return fallback();
+		const fields = cardFields(data.page, data.application ?? ctx.application, found.fields);
+		const planned = cardFor(previewOf(data.page), fields);
+		if (!planned) return fallback();
+
+		const cached = await kept(planned.hash);
+		if (cached?.length) return send(cached, planned.hash);
+
+		const picture = await drawCard(planned.card, fields, ctx.fetchOptions);
+		if (!picture?.length) return fallback();
+		await keep(planned.hash, picture);
+		return send(picture, planned.hash);
+	} catch (error) {
+		logger.warn('preview card failed', { page: ctx.pageName, error: String(error) });
+		if (!res.headersSent) fallback();
+	}
 }
 
 /**

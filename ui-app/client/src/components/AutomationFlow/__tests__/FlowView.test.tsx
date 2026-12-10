@@ -178,7 +178,7 @@ describe('FlowView', () => {
 		const adds = container.querySelectorAll('._afAdd');
 		expect(adds.length).toBeGreaterThan(5);
 		click(adds[0]);
-		const menu = container.querySelector('[role="menu"]')!;
+		const menu = document.querySelector('[role="menu"]')!;
 		const labels = Array.from(menu.querySelectorAll('[role="menuitem"]')).map(
 			b => b.textContent,
 		);
@@ -290,7 +290,7 @@ describe('AutomationFlow page component', () => {
 		}
 	});
 
-	it('loads picker options once through the function execute route', async () => {
+	it('loads picker options once through the function execute route, then names a missing value once', async () => {
 		const catalog = sampleCatalog();
 		catalog.actions![0].params![0].options = { namespace: 'LZ', name: 'Templates' };
 		mockStore['Page.catalog'] = catalog;
@@ -308,8 +308,12 @@ describe('AutomationFlow page component', () => {
 			await Promise.resolve();
 			await Promise.resolve();
 		});
-		expect(mockPost).toHaveBeenCalledTimes(1);
-		expect(mockPost.mock.calls[0][0]).toBe('api/core/function/execute/LZ/Templates');
+		// The list once; then, once, the names of saved values it lacks (LZT-2961).
+		const lists = mockPost.mock.calls.filter(c => !c[1]?.values);
+		expect(lists.length).toBe(1);
+		expect(lists[0][0]).toBe('api/core/function/execute/LZ/Templates');
+		const named = mockPost.mock.calls.filter(c => c[1]?.values);
+		expect(named.map(c => c[1])).toEqual([{ values: ['reminder'] }]);
 		expect(card('step1').textContent).toContain('Welcome to Skyline');
 	});
 });

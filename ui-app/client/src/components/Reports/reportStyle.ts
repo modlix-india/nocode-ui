@@ -194,6 +194,8 @@ export function reportCss(prefix: string): string {
 	${P} ._rpList { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 0; }
 	${P} ._rpList li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--rp-border); }
 	${P} ._rpList li > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	${P} ._rpListWrap li { align-items: flex-start; }
+	${P} ._rpListWrap li > span:first-child { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 	${P} ._rpSkeleton { flex: 1; border-radius: 6px; background: linear-gradient(90deg, var(--rp-soft) 25%, var(--rp-surface) 50%, var(--rp-soft) 75%); background-size: 200% 100%; animation: _rpShimmer 1.4s infinite linear; min-height: 40px; }
 	@keyframes _rpShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 	${P} ._rpState { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 8px; }
@@ -261,6 +263,7 @@ export function reportCss(prefix: string): string {
 	${P} ._rpBarHead > ._rpPageTitle { display: flex; align-items: center; min-height: 32px; }
 	${P} ._rpBar:not(._rpBarStack) > ._rpPageTitle { align-self: flex-end; display: flex; align-items: center; min-height: 32px; }
 	${P} ._rpPickList { max-height: 260px; overflow: auto; display: flex; flex-direction: column; }
+	${P} ._rpPickSearch { display: block; width: calc(100% - 8px); margin: 4px 4px 6px; box-sizing: border-box; }
 	${P} ._rpLib { display: flex; flex-direction: column; gap: 8px; }
 	${P} ._rpLibRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--rp-surface); border: 1px solid var(--rp-border); border-radius: var(--rp-radius); }
 	${P} ._rpLibName { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 2px; }

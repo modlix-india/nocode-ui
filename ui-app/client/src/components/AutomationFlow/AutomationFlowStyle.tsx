@@ -43,6 +43,11 @@ ${PREFIX} {
 	--_afCardRadius: 10px;
 	--_afGap: 18px;
 	--_afPanelWidth: 340px;
+	/* LZT-2938: where the side panel sticks; the flow sets it under an app's top bar. */
+	--_afPanelTop: 8px;
+	/* LZT-2938: every card is one width, so a DO or IF card never narrows as steps are added;
+	   a branch that needs more room makes the flow scroll sideways instead of squeezing cards. */
+	--_afCardWidth: 340px;
 	--_afRailX: 11px;
 	--_afIndent: 30px;
 
@@ -62,7 +67,23 @@ ${PREFIX} ._afRoot { display: flex; gap: 20px; align-items: flex-start; min-widt
 /* The flow column is a container too: the lane rule under "narrow" then measures the
    column, so the lanes stack when the column is narrow (beside an open side panel in a
    narrow editor), while the panel rule still measures the whole component. */
-${PREFIX} ._afFlow { flex: 1; min-width: 0; overflow-x: auto; padding: 4px 2px 8px; container-type: inline-size; }
+${PREFIX} ._afFlow { flex: 1; min-width: 0; overflow-x: auto; padding: 4px 2px 8px; container-type: inline-size; isolation: isolate; }
+/* LZT-2938: menus and picker lists are drawn over the page (FloatLayer), so the flow scrolls
+   sideways on its own and nothing it holds can run under the side panel or widen the page. */
+/* LZT-2938: in the editor the flow and the panel each scroll inside the window's height
+   (FlowView sets --_afFitH), so the page keeps its buttons in view. */
+${PREFIX} ._afRoot._fit ._afFlow { max-height: var(--_afFitH); overflow: auto; overscroll-behavior: contain; }
+${PREFIX} ._afRoot._fit ._afPanel { max-height: var(--_afFitH); }
+/* LZT-2938 (10 Dec, tester): the flow's and the panel's scroll bars show only while the pointer is
+   over them; scrolling by wheel, touch and keyboard works the same. */
+${PREFIX} ._afFlow, ${PREFIX} ._afPanel { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+${PREFIX} ._afFlow:hover, ${PREFIX} ._afPanel:hover { scrollbar-color: var(--_afRail) transparent; }
+${PREFIX} ._afFlow::-webkit-scrollbar, ${PREFIX} ._afPanel::-webkit-scrollbar { width: 6px; height: 6px; }
+${PREFIX} ._afFlow::-webkit-scrollbar-track, ${PREFIX} ._afPanel::-webkit-scrollbar-track { background: transparent; }
+${PREFIX} ._afFlow::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+${PREFIX} ._afFlow:hover::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel:hover::-webkit-scrollbar-thumb { background: var(--_afRail); }
+${PREFIX}._afFloat { position: fixed; z-index: 1000; width: auto; container-type: normal; display: block; }
+${PREFIX}._afFloat ._afAddMenu, ${PREFIX}._afFloat ._afComboList { position: static; top: auto; left: auto; right: auto; }
 ${PREFIX} ._afEmpty { color: var(--_afInkMuted); padding: 12px 0; }
 
 /* ── the rail ── */
@@ -145,8 +166,10 @@ ${PREFIX} ._afCard {
 	border: 1px solid var(--_afBorder);
 	border-left: 3px solid var(--_afKind, var(--_afBorder));
 	border-radius: var(--_afCardRadius);
-	max-width: 560px;
+	width: var(--_afCardWidth);
+	max-width: 100%;
 	min-width: 0;
+	box-sizing: border-box;
 }
 ${PREFIX} ._afCard::before {
 	content: '';
@@ -192,9 +215,10 @@ ${PREFIX} ._afVerb {
 	letter-spacing: 0.06em;
 	color: var(--_afKind, var(--_afInkMuted));
 }
-${PREFIX} ._afBody { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-${PREFIX} ._afTitle { font-weight: 600; overflow-wrap: anywhere; }
-${PREFIX} ._afSentence { overflow-wrap: anywhere; }
+${PREFIX} ._afBody { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
+/* Words wrap whole; only a single word longer than the line is broken. */
+${PREFIX} ._afTitle { font-weight: 600; overflow-wrap: break-word; word-break: normal; }
+${PREFIX} ._afSentence { overflow-wrap: break-word; word-break: normal; }
 ${PREFIX} ._afChip {
 	display: inline-block;
 	padding: 0 7px;
@@ -257,7 +281,8 @@ ${PREFIX} ._afLane {
 	display: flex;
 	flex-direction: column;
 	flex: 1 1 0;
-	min-width: 220px;
+	/* a lane is never narrower than the cards in it (LZT-2938) */
+	min-width: max-content;
 	padding-top: 10px;
 	padding-right: 16px;
 }
@@ -308,7 +333,38 @@ ${PREFIX} ._afPanel {
 	border: 1px solid var(--_afBorder);
 	border-radius: var(--_afCardRadius);
 	position: sticky;
-	top: 8px;
+	top: var(--_afPanelTop);
+	z-index: 1;
+	/* LZT-2938: one fixed place on the right; a long form scrolls inside the panel. */
+	max-height: calc(100dvh - var(--_afPanelTop) - 16px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+/* LZT-2938: on a narrow screen the panel opens over the page (FlowView's AsideSheet): a drawer
+   from the right, or a sheet from the bottom on a phone, with a backdrop that closes it. */
+${PREFIX}._afSheetLayer { position: fixed; inset: 0; z-index: 1000; width: auto; container-type: normal; }
+${PREFIX}._afSheetLayer ._afScrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35); }
+${PREFIX}._afSheetLayer ._afPanel {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: min(calc(var(--_afPanelWidth) + 40px), 92vw);
+	max-height: none;
+	border-radius: 0;
+	border-width: 0 0 0 1px;
+	box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18);
+}
+@media (max-width: 600px) {
+	${PREFIX}._afSheetLayer ._afPanel {
+		top: auto;
+		left: 0;
+		width: 100%;
+		max-height: 80dvh;
+		border-width: 1px 0 0 0;
+		border-radius: var(--_afCardRadius) var(--_afCardRadius) 0 0;
+		box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
+	}
 }
 ${PREFIX} ._afPanelHead { display: flex; align-items: center; gap: 8px; }
 ${PREFIX} ._afPanelTitle { flex: 1; font-weight: 600; }
@@ -392,21 +448,21 @@ ${PREFIX} ._afLinkButton {
 /* ── compact (the chat) ── */
 ${PREFIX} ._compact { font-size: 13px; }
 ${PREFIX} ._compact ._afCardMain { padding: 6px 10px; }
+${PREFIX} ._compact ._afCard { width: auto; max-width: 560px; }
+${PREFIX} ._compact ._afLane { min-width: 220px; }
 ${PREFIX} ._compact { --_afGap: 12px; }
 
 /* ── narrow: lanes stack with an indent, the rail stays on the left ── */
 @container (max-width: 620px) {
-	${PREFIX} ._afRoot._withAside { flex-direction: column; }
-	${PREFIX} ._afPanel { width: 100%; flex-basis: auto; position: static; }
 	${PREFIX} ._afLanes { flex-direction: column; margin-left: calc(var(--_afRailX) - var(--_afIndent) + 14px); gap: 6px; }
 	${PREFIX} ._afLane { min-width: 0; padding-right: 0; border-top: 0 !important; border-bottom: 0 !important; }
+	${PREFIX} ._afCard { width: 100%; }
 	${PREFIX} ._afLane::before { bottom: 0 !important; height: auto !important; }
 }
 @media (max-width: 600px) {
-	${PREFIX} ._afRoot._withAside { flex-direction: column; }
-	${PREFIX} ._afPanel { width: 100%; flex-basis: auto; position: static; }
 	${PREFIX} ._afLanes { flex-direction: column; margin-left: calc(var(--_afRailX) - var(--_afIndent) + 14px); gap: 6px; }
 	${PREFIX} ._afLane { min-width: 0; padding-right: 0; border-top: 0 !important; border-bottom: 0 !important; }
+	${PREFIX} ._afCard { width: 100%; }
 	${PREFIX} ._afLane::before { bottom: 0 !important; height: auto !important; }
 }
 ` + processStyleDefinition(PREFIX, styleProperties, styleDefaults, theme);

@@ -1,6 +1,13 @@
 import type React from 'react';
 import { DateTime } from 'luxon';
-import { CatalogLink, ReportCatalog, ReportFilter, ReportPeriod, ReportSpec } from './reportTypes';
+import {
+	Bucket,
+	CatalogLink,
+	ReportCatalog,
+	ReportFilter,
+	ReportPeriod,
+	ReportSpec,
+} from './reportTypes';
 
 /**
  * Click-through (CONTRACT 8.0): row links, "View all", KPI count links. A link is an app relative
@@ -20,6 +27,85 @@ export interface LinkContext {
 	lists?: Record<string, any[]>;
 	/** IANA zone of `{period.fromEpoch}` / `{period.toEpoch}` (the catalog's `timeZone`). */
 	timeZone?: string;
+	/**
+	 * Row key -> its date bucket (from the spec's group by), for `{<key>.fromEpoch}` /
+	 * `{<key>.toEpoch}`: the clicked bucket's first and last second, inside the run's period.
+	 */
+	buckets?: Record<string, Bucket>;
+}
+
+const BUCKET_SUFFIX = /^(.+)\.(fromEpoch|toEpoch)$/;
+
+/**
+ * The row a chart mark's "Open" fills its link from: the clicked row plus `_measure`, the measure
+ * the clicked line or bar draws, so one link can open different lists per series (Won and lost).
+ */
+export function markRow(t: { row: Record<string, any>; measure?: string }): Record<string, any> {
+	return t.measure ? { ...t.row, _measure: t.measure } : t.row;
+}
+
+/**
+ * The Open entries of a chart mark's menu: one per mark on the clicked spot whose link differs
+ * (LZT-2936: Won and lost meeting at one point opens the won deals and the lost deals, each its
+ * own entry named after its line). A single link keeps the plain "Open".
+ */
+export function markOpens(
+	t: { row: Record<string, any>; measure?: string; label?: string; spot?: any[] },
+	href: (row: Record<string, any>) => string | undefined,
+): { label: string; href: string }[] {
+	const out: { label: string; href: string; name?: string }[] = [];
+	for (const m of t.spot?.length ? t.spot : [t]) {
+		const h = href(markRow(m));
+		if (h && !out.some(o => o.href === h))
+			out.push({ label: 'Open', href: h, name: m.label ?? m.measure });
+	}
+	if (out.length < 2) return out.map(({ label, href }) => ({ label, href }));
+	// Two lines with the same legend name still get entries a person can tell apart.
+	const names = out.map(o => o.name ?? '');
+	return out.map((o, i) => ({
+		label: !o.name
+			? `Open ${i + 1}`
+			: names.indexOf(o.name) === names.lastIndexOf(o.name)
+				? `Open ${o.name}`
+				: `Open ${o.name} ${i + 1}`,
+		href: o.href,
+	}));
+}
+
+/** The row key a placeholder reads: `week` for `week.fromEpoch` (LZT-2936), else the name. */
+export function rowKeyOf(name: string): string {
+	const m = BUCKET_SUFFIX.exec(name);
+	return m ? m[1] : name;
+}
+
+/** Last day of the bucket that starts on `start` (YYYY-MM-DD). */
+function bucketEnd(start: string, bucket: Bucket, zone: string | undefined): string | undefined {
+	const d = DateTime.fromISO(start, { zone: zone || 'utc' });
+	if (!d.isValid) return undefined;
+	const len = {
+		DAY: { days: 1 },
+		WEEK: { weeks: 1 },
+		MONTH: { months: 1 },
+		QUARTER: { months: 3 },
+		YEAR: { years: 1 },
+	}[bucket];
+	return d.plus(len).minus({ days: 1 }).toISODate() ?? undefined;
+}
+
+/**
+ * `{week.fromEpoch}` / `{week.toEpoch}` for a row whose `week` is the bucket's start date: the
+ * bucket's range cut to the run's period, so the link opens exactly the rows the mark counts.
+ */
+function bucketEpoch(key: string, end: boolean, ctx: LinkContext): string | undefined {
+	const start = day(ctx.row?.[key]);
+	const bucket = ctx.buckets?.[key];
+	if (!start || !bucket) return undefined;
+	let d = end ? bucketEnd(start, bucket, ctx.timeZone) : start;
+	const from = day(ctx.period?.from);
+	const to = day(ctx.period?.to);
+	if (d && !end && from && from > d) d = from;
+	if (d && end && to && to < d) d = to;
+	return epochOf(d, ctx.timeZone, end);
 }
 
 const PLACEHOLDER = /\{([^{}]*)\}/g;
@@ -82,6 +168,8 @@ function valueOf(name: string, ctx: LinkContext): any {
 	if (name === 'period.fromEpoch') return epochOf(day(ctx.period?.from), ctx.timeZone, false);
 	if (name === 'period.toEpoch') return epochOf(day(ctx.period?.to), ctx.timeZone, true);
 	if (name.startsWith('period.')) return undefined;
+	const b = BUCKET_SUFFIX.exec(name);
+	if (b) return bucketEpoch(b[1], b[2] === 'toEpoch', ctx);
 	return name ? ctx.row?.[name] : undefined;
 }
 
@@ -123,7 +211,7 @@ export function rowLinkOf(
 	ctx?: Omit<LinkContext, 'row'>,
 ): string | undefined {
 	if (!link?.path || !row) return undefined;
-	const names = placeholdersOf(link.path).filter(isRowKey);
+	const names = placeholdersOf(link.path).filter(isRowKey).map(rowKeyOf);
 	if (names.some(n => isEmpty(row[n]))) return undefined;
 	return fillLink(link.path, { ...ctx, row });
 }

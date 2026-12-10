@@ -12,7 +12,14 @@ import { LayoutItem } from './reportTypes';
 
 export const COLS = 12;
 export const MIN_W = 2;
-export const MIN_H = 1;
+/**
+ * Two rows (2 x ROW_PX + GAP_PX = 156px): no widget fits in one. A widget card is at least
+ * 120px tall (reportStyle `._rpWidget`), so a one row tile (72px) let its card spill over the
+ * tile below, which was painted on top of it (ADZ-2515: a KPI resized to one row hid its value
+ * under "CRM leads by source"). A saved one row tile is raised to two on load (normalizeDoc
+ * clamps and resolves), and the resize handle stops at two.
+ */
+export const MIN_H = 2;
 export const MAX_H = 12;
 
 export function clampItem(it: LayoutItem): LayoutItem {
@@ -168,6 +175,21 @@ export function tabletLayout(ordered: LayoutItem[]): LayoutItem[] {
 	return flowLayout(
 		ordered.map(it => ({ ...it, w: it.w <= TABLET_HALF_MAX_W ? COLS / 2 : COLS })),
 	);
+}
+
+/** The tablet's move up / move down row under each card (reportStyle `._rpMove`: 4px + a 28px button). */
+export const MOVE_ROW_PX = 32;
+
+/**
+ * The grid row height on a tablet. The move buttons sit in their own row inside the card, so
+ * with plain rows they took 32px from the card's body: a two row KPI kept 44px for a 70px
+ * number, label and period line, and cut the label in half and the period line off (ADZ-2566).
+ * Each row grows by its share of that row, so a two row tile gets back exactly the body it has
+ * on a desktop, and taller tiles a little more. Without the buttons (a dashboard the user
+ * cannot edit) the rows stay as they are.
+ */
+export function tabletRowPx(rowPx: number, withMoveButtons: boolean): number {
+	return withMoveButtons ? rowPx + Math.ceil(MOVE_ROW_PX / MIN_H) : rowPx;
 }
 
 /**
