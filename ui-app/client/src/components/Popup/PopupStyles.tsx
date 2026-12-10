@@ -102,6 +102,12 @@ export default function PopupStyles({
     @keyframes popupDrawerToRight { from { transform: translateX(0); } to { transform: translateX(100%); } }
     @keyframes popupDrawerToLeft { from { transform: translateX(0); } to { transform: translateX(-100%); } }
     @keyframes popupDrawerDown { from { transform: translateY(0); } to { transform: translateY(100%); } }
+    /* Non modal (opt-in property): no dimmed or blurred backdrop, and the full screen layer lets
+       every pointer event through, so the page behind keeps scrolling and taking clicks. Only
+       the panel takes them, and not while it slides out. One class more than the theme's
+       .backdrop rules, so a theme backdrop colour does not come back. */
+    ${PREFIX} ._nonModal.backdrop { background: transparent; backdrop-filter: none; pointer-events: none; }
+    ${PREFIX} ._nonModal.backdrop:not(._closing) > .modal { pointer-events: auto; }
     @media (prefers-reduced-motion: reduce) {
       ${PREFIX} ._drawer.backdrop > .modal { animation: none; }
     }

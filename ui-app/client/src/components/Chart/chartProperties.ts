@@ -852,6 +852,82 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.ADVANCED,
 	},
 	{
+		name: 'dashedDataSets',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Dashed Data Sets',
+		description:
+			'Data set positions (1 for the first, comma separated, e.g. 3 or 2,3) whose line is ' +
+			'drawn dashed, such as a second measure of the same thing. Empty: every line solid.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'hoverCrosshair',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Hover Crosshair',
+		description:
+			'While the pointer is over the chart, a dashed vertical line follows the nearest x, ' +
+			'every data set at that x is highlighted (the bar in its full colour, the line ' +
+			'points shown) and the tooltip lists them all. Off: hover works as before.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'legendLook',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Legend Look',
+		description:
+			'Toggles: the legend sits at the start of its row, each series shows its own mark ' +
+			'(a short line, dashed for a dashed line, or a square for bars), and a series hidden ' +
+			'by a click is dimmed instead of struck through. Default keeps the legend as before.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: 'default',
+		enumValues: [
+			{ name: 'default', displayName: 'Default' },
+			{ name: 'toggles', displayName: 'Toggles' },
+		],
+	},
+	{
+		name: 'yAxisTickPrefix',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Value Axis Tick Prefix',
+		description:
+			'Text written before every number on the value axis (the left one), such as a ' +
+			'currency sign. The right axis is not changed. Empty: none.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'yAxisTickCompact',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Compact Value Axis Numbers',
+		description:
+			'Write the value axis numbers short, such as 64K or 1.2M (1L in en-IN), using the ' +
+			'Number Format Locale. Off: full numbers as before.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'tooltipValuePath',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Tooltip Value Expr. in Object',
+		description:
+			'One per data set, in order: an expression into the data row whose text is shown ' +
+			"as that data set's value in the tooltip, e.g. Data.spendText or Data.qualText for " +
+			'"28 (62%)". Leave an entry empty, or let it give nothing, for the plain value. ' +
+			'Use "Data." prefix to access data object in expression.',
+		group: ComponentPropertyGroup.ADVANCED,
+		multiValued: true,
+	},
+	{
+		name: 'tooltipExtraLines',
+		schema: SCHEMA_ANY_COMP_PROP,
+		displayName: 'Tooltip Extra Lines',
+		description:
+			'Lines added under the data sets in the tooltip, one per entry, from the hovered ' +
+			'row: [{"label": "CPL", "path": "Data.cplText"}]. A row whose expression gives ' +
+			'nothing skips that line. Empty: none.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
 		name: 'onDataClick',
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'On Data Click',

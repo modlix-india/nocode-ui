@@ -1,6 +1,13 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { startPointerDrag } from '../../../functions/usePointerDrag';
-import { moveInOrder, moveItem, resizeItem, sortLayout, tabletLayout } from '../dashboardLayout';
+import {
+	moveInOrder,
+	moveItem,
+	resizeItem,
+	sortLayout,
+	tabletLayout,
+	tabletRowPx,
+} from '../dashboardLayout';
 import {
 	addDefault,
 	addToDashboard,
@@ -983,7 +990,8 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 				<div
 					className="_rpGrid"
 					style={{
-						['--rp-row' as any]: `${ROW_PX}px`,
+						// A tablet card carries its move buttons: its rows grow by their height (ADZ-2566).
+						['--rp-row' as any]: `${tablet ? tabletRowPx(ROW_PX, !!editable) : ROW_PX}px`,
 						['--rp-gap' as any]: `${GAP_PX}px`,
 					}}
 				>
