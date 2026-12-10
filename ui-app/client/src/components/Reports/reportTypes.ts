@@ -267,6 +267,11 @@ export interface ReportStyle {
 	swapAxes?: boolean;
 	density?: 'comfortable' | 'compact';
 	target?: number | string;
+	/**
+	 * LIST: a long row wraps onto more lines instead of ending in an ellipsis (ADZ-2412, the
+	 * Needs attention reasons). Off by default, so every other list keeps one line per row.
+	 */
+	wrapRows?: boolean;
 }
 
 export interface ReportDrill {
