@@ -178,7 +178,7 @@ describe('FlowView', () => {
 		const adds = container.querySelectorAll('._afAdd');
 		expect(adds.length).toBeGreaterThan(5);
 		click(adds[0]);
-		const menu = container.querySelector('[role="menu"]')!;
+		const menu = document.querySelector('[role="menu"]')!;
 		const labels = Array.from(menu.querySelectorAll('[role="menuitem"]')).map(
 			b => b.textContent,
 		);

@@ -46,11 +46,16 @@ describe('OptionSearch', () => {
 	const render = (value: any, onChange: jest.Mock) =>
 		act(() => root.render(<OptionSearch opts={opts} value={value} onChange={onChange} />));
 	const input = () => host.querySelector('input') as HTMLInputElement;
-	const items = () => Array.from(host.querySelectorAll('[role=option]')).map(e => e.textContent);
-	const notes = () => Array.from(host.querySelectorAll('._afComboNote')).map(e => e.textContent);
+	const items = () =>
+		Array.from(document.querySelectorAll('[role=option]')).map(e => e.textContent);
+	const notes = () =>
+		Array.from(document.querySelectorAll('._afComboNote')).map(e => e.textContent);
 	const type = (text: string) =>
 		act(() => {
-			const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+			const setter = Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				'value',
+			)!.set!;
 			setter.call(input(), text);
 			input().dispatchEvent(new Event('input', { bubbles: true }));
 		});
@@ -64,7 +69,7 @@ describe('OptionSearch', () => {
 		const onChange = jest.fn();
 		render('v', onChange);
 		expect(input().value).toBe('Visit (WhatsApp template)');
-		expect(host.querySelector('[role=listbox]')).toBeNull();
+		expect(document.querySelector('[role=listbox]')).toBeNull();
 		focus();
 		expect(input().value).toBe('');
 		expect(items().length).toBe(8);
@@ -86,7 +91,7 @@ describe('OptionSearch', () => {
 		key('ArrowDown');
 		key('Enter');
 		expect(onChange).toHaveBeenCalledWith('s2');
-		expect(host.querySelector('[role=listbox]')).toBeNull();
+		expect(document.querySelector('[role=listbox]')).toBeNull();
 	});
 
 	it('says when nothing matches and never picks the note', () => {
@@ -97,7 +102,7 @@ describe('OptionSearch', () => {
 		expect(items()).toEqual([]);
 		expect(notes()[0]).toBe('No match for "zzz"');
 		key('Enter');
-		act(() => (host.querySelectorAll('._afComboNote')[1] as HTMLElement).click());
+		act(() => (document.querySelectorAll('._afComboNote')[1] as HTMLElement).click());
 		expect(onChange).not.toHaveBeenCalled();
 	});
 
@@ -111,7 +116,7 @@ describe('OptionSearch', () => {
 		expect(input().value).toBe('Booking (WhatsApp template)');
 		focus();
 		act(() => input().click());
-		const li = Array.from(host.querySelectorAll('[role=option]')).find(
+		const li = Array.from(document.querySelectorAll('[role=option]')).find(
 			e => e.textContent === 'city_ville (WhatsApp template)',
 		) as HTMLElement;
 		act(() => li.click());
