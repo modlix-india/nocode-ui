@@ -75,15 +75,13 @@ ${PREFIX} ._afFlow { flex: 1; min-width: 0; overflow-x: auto; padding: 4px 2px 8
 ${PREFIX} ._afRoot._fit ._afFlow { max-height: var(--_afFitH); overflow: auto; overscroll-behavior: contain; }
 ${PREFIX} ._afRoot._fit ._afPanel { max-height: var(--_afFitH); }
 /* LZT-2938 (10 Dec, tester): the flow's and the panel's scroll bars show only while the pointer is
-   over them or focus is inside; scrolling by wheel, touch and keyboard works the same. */
+   over them; scrolling by wheel, touch and keyboard works the same. */
 ${PREFIX} ._afFlow, ${PREFIX} ._afPanel { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-${PREFIX} ._afFlow:hover, ${PREFIX} ._afFlow:focus-within,
-${PREFIX} ._afPanel:hover, ${PREFIX} ._afPanel:focus-within { scrollbar-color: var(--_afRail) transparent; }
+${PREFIX} ._afFlow:hover, ${PREFIX} ._afPanel:hover { scrollbar-color: var(--_afRail) transparent; }
 ${PREFIX} ._afFlow::-webkit-scrollbar, ${PREFIX} ._afPanel::-webkit-scrollbar { width: 6px; height: 6px; }
 ${PREFIX} ._afFlow::-webkit-scrollbar-track, ${PREFIX} ._afPanel::-webkit-scrollbar-track { background: transparent; }
 ${PREFIX} ._afFlow::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
-${PREFIX} ._afFlow:hover::-webkit-scrollbar-thumb, ${PREFIX} ._afFlow:focus-within::-webkit-scrollbar-thumb,
-${PREFIX} ._afPanel:hover::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel:focus-within::-webkit-scrollbar-thumb { background: var(--_afRail); }
+${PREFIX} ._afFlow:hover::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel:hover::-webkit-scrollbar-thumb { background: var(--_afRail); }
 ${PREFIX}._afFloat { position: fixed; z-index: 1000; width: auto; container-type: normal; display: block; }
 ${PREFIX}._afFloat ._afAddMenu, ${PREFIX}._afFloat ._afComboList { position: static; top: auto; left: auto; right: auto; }
 ${PREFIX} ._afEmpty { color: var(--_afInkMuted); padding: 12px 0; }
