@@ -49,6 +49,8 @@ export interface StepToolCall {
 	durationMs?: number;
 	updates?: string[];
 	step?: StepInfo;
+	/** ADZ-1998 (prop Stop Ends Steps): the reply was stopped or ended while this step still ran. */
+	stopped?: boolean;
 }
 
 /** The parts of a sub-agent span the card needs. */
@@ -65,14 +67,14 @@ export interface StepSpan {
 	toolCalls: Array<{ id: string }>;
 }
 
-export type StepStatus = 'running' | 'success' | 'error';
+export type StepStatus = 'running' | 'success' | 'error' | 'stopped';
 
 /** A helper that ran inside a step: drawn as its own indented row. */
 export interface HelperRow {
 	key: string;
 	name: string;
 	line?: string;
-	status: StepStatus;
+	status: 'running' | 'success' | 'error';
 	startedAt?: number;
 	endedAt?: number;
 	durationMs?: number;
@@ -135,7 +137,10 @@ export function mergeStepInfo(
 	return merged;
 }
 
+export const STOPPED_TEXT = 'Stopped';
+
 function statusOf(tc: StepToolCall): StepStatus {
+	if (tc.stopped) return 'stopped';
 	if (tc.isRunning) return 'running';
 	return tc.success === false ? 'error' : 'success';
 }
@@ -163,7 +168,9 @@ export function buildStepRows(toolCalls: StepToolCall[], spans: StepSpan[]): Ste
 				? latest || tc.step?.live || ''
 				: status === 'success'
 					? tc.step?.done || ''
-					: '';
+					: status === 'stopped'
+						? STOPPED_TEXT
+						: '';
 		const helpers: HelperRow[] = spans
 			.filter(sp => sp.parentToolUseId && sp.parentToolUseId === tc.id)
 			.map(sp => {
@@ -204,6 +211,8 @@ export interface StepProgress {
 	/** Steps that are no longer running, failed ones included. */
 	finished: number;
 	failed: number;
+	/** Steps the reply was stopped in (ADZ-1998). */
+	stopped?: number;
 	running: boolean;
 }
 
@@ -213,6 +222,7 @@ export function stepProgress(rows: StepRow[]): StepProgress {
 		total: rows.length,
 		finished: rows.filter(r => r.status !== 'running').length,
 		failed: rows.filter(r => r.status === 'error').length,
+		stopped: rows.filter(r => r.status === 'stopped').length,
 		running,
 	};
 }
@@ -220,7 +230,8 @@ export function stepProgress(rows: StepRow[]): StepProgress {
 /** "Working, 1 of 2 done" while it runs; "Finished, 4 steps" after; "Stopped, 1 of 2 done" with a failure. */
 export function stepTitle(p: StepProgress): string {
 	if (p.running) return `Working, ${p.finished} of ${p.total} done`;
-	if (p.failed > 0) return `Stopped, ${p.finished - p.failed} of ${p.total} done`;
+	const ended = p.failed + (p.stopped ?? 0);
+	if (ended > 0) return `Stopped, ${p.finished - ended} of ${p.total} done`;
 	return `Finished, ${p.total} ${p.total === 1 ? 'step' : 'steps'}`;
 }
 
@@ -246,4 +257,34 @@ export function cardSeconds(rows: StepRow[], now: number): number {
 		return Math.max(0, Math.round((last - first) / 1000));
 	}
 	return Math.round(rows.reduce((sum, r) => sum + (r.durationMs ?? 0), 0) / 1000);
+}
+
+/**
+ * ADZ-1998 (prop Stop Ends Steps): the steps a stopped or ended reply left running are
+ * stopped, with their end time, so the card stops spinning and counting. Returns the same
+ * array when none was running (no new render).
+ */
+export function stopRunningCalls<T extends StepToolCall>(
+	calls: T[] | undefined,
+	now: number,
+): T[] | undefined {
+	if (!calls?.some(tc => tc.isRunning && !tc.stopped)) return calls;
+	return calls.map(tc =>
+		tc.isRunning && !tc.stopped ? { ...tc, isRunning: false, stopped: true, endedAt: now } : tc,
+	);
+}
+
+/** `stopRunningCalls` over a chat's messages; the same array when nothing changed. */
+export function stopRunningInMessages<M extends { toolCalls?: StepToolCall[] }>(
+	messages: M[],
+	now: number,
+): M[] {
+	let changed = false;
+	const out = messages.map(m => {
+		const calls = stopRunningCalls(m.toolCalls, now);
+		if (calls === m.toolCalls) return m;
+		changed = true;
+		return { ...m, toolCalls: calls };
+	});
+	return changed ? out : messages;
 }
