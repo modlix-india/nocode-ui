@@ -18,6 +18,7 @@ interface StepCardProps {
 function dotClass(s: StepRow['status']): string {
 	if (s === 'running') return '_running';
 	if (s === 'error') return '_error';
+	if (s === 'stopped') return '_stopped';
 	return '_success';
 }
 
@@ -141,11 +142,13 @@ export function StepCard({
 
 	const now = Date.now();
 	const failed = progress.failed > 0 && !anyRunning;
+	// ADZ-1998: a reply stopped mid step: a plain stop mark, not the red failure one
+	const stopped = !failed && (progress.stopped ?? 0) > 0 && !anyRunning;
 	const pct = Math.max(progress.finished / progress.total, 0.06) * 100;
 
 	return (
 		<div
-			className={`_agentCard _stepCard ${anyRunning ? '_running' : '_done'}${failed ? ' _failed' : ''}`}
+			className={`_agentCard _stepCard ${anyRunning ? '_running' : '_done'}${failed ? ' _failed' : ''}${stopped ? ' _stopped' : ''}`}
 		>
 			<button
 				type="button"
@@ -156,8 +159,10 @@ export function StepCard({
 				{anyRunning ? (
 					<span className="_agentCardSpin" />
 				) : (
-					<span className={`_agentCardCheck${failed ? ' _failed' : ''}`}>
-						{failed ? '!' : '✓'}
+					<span
+						className={`_agentCardCheck${failed ? ' _failed' : ''}${stopped ? ' _stopped' : ''}`}
+					>
+						{failed ? '!' : stopped ? '■' : '✓'}
 					</span>
 				)}
 				<span className="_agentCardTitle">{stepTitle(progress)}</span>
