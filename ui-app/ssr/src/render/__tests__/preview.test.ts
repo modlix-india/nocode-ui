@@ -147,6 +147,30 @@ describe('resolveOg with a page preview', () => {
 		assert.equal(r.twitterCard, 'summary_large_image');
 	});
 
+	it('a record\'s own picture keeps its caption as alt and none of the site card\'s size', () => {
+		const r = resolveOg(
+			blog({ data: DATA }),
+			app(),
+			ctx({
+				preview: {
+					kind: 'found',
+					fields: { title: 'Opus, Sonnet, Haiku', image: '/api/files/static/file/SYSTEM/kiran/blog/cover-v1.png', imageAlt: 'The routing' },
+				},
+			}),
+		);
+		assert.equal(r.image, `${BASE}/api/files/static/file/SYSTEM/kiran/blog/cover-v1.png`);
+		assert.equal(r.imageAlt, 'The routing');
+		assert.equal(r.imageWidth, '');
+		assert.equal(r.imageHeight, '');
+		assert.equal(r.twitterCard, 'summary_large_image');
+		const noCaption = resolveOg(
+			blog({ data: DATA }),
+			app(),
+			ctx({ preview: { kind: 'found', fields: { title: 'T', image: '/x.png' } } }),
+		);
+		assert.equal(noCaption.imageAlt, 'T');
+	});
+
 	it('no record: the app\'s card by default, not the page\'s or its old seo keys', () => {
 		for (const kind of ['missing', 'unknown'] as const) {
 			const r = resolveOg(

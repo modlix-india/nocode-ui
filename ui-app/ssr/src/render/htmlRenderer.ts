@@ -573,6 +573,9 @@ export function resolveOg(
 	const card = !appOnly && ctx.card ? ctx.card : undefined;
 	const cardImage = card ? absolutise(cardUrl(path, card.hash), canonicalBase) : '';
 	const image = cardImage || absolutise(firstOf(rec.image, ph.image, t(pv.image?.url), sOg('ogImage'), og?.image?.url), canonicalBase);
+	// A picture from the record or the path's own head (a blog post's `image`) is not the page's or the
+	// app's picture, so their alt, type and size do not describe it: it carries only what came with it.
+	const ownImage = !cardImage && !!firstOf(rec.image, ph.image);
 	const title = firstOf(
 		rec.title,
 		ph.title,
@@ -611,6 +614,13 @@ export function resolveOg(
 					imageType: 'image/jpeg',
 					imageWidth: String(card!.width),
 					imageHeight: String(card!.height),
+				}
+			: ownImage
+			? {
+					imageAlt: firstOf(rec.image ? rec.imageAlt : '', title),
+					imageType: rec.image ? firstOf(rec.imageType) : '',
+					imageWidth: rec.image ? firstOf(rec.imageWidth) : '',
+					imageHeight: rec.image ? firstOf(rec.imageHeight) : '',
 				}
 			: {
 					imageAlt: firstOf(t(pv.image?.alt), sOg('ogImageAlt'), og?.image?.alt),
