@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { PickOption } from './automationTypes';
+import { FloatLayer } from './FloatLayer';
 
 /** From this many options on, a picker gets a search box instead of a plain select. */
 export const SEARCH_FROM = 8;
@@ -34,6 +35,7 @@ export function OptionSearch({
 }) {
 	const listId = useId();
 	const listRef = useRef<HTMLUListElement>(null);
+	const boxRef = useRef<HTMLSpanElement>(null);
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState('');
 	const [active, setActive] = useState(0);
@@ -69,7 +71,7 @@ export function OptionSearch({
 	};
 
 	return (
-		<span className="_afCombo">
+		<span className="_afCombo" ref={boxRef}>
 			<input
 				id={id}
 				className="_afInput _afComboInput"
@@ -111,32 +113,35 @@ export function OptionSearch({
 			/>
 			<i className="fa fa-solid fa-chevron-down _afComboIcon" aria-hidden="true" />
 			{open && (
-				<ul id={listId} ref={listRef} className="_afComboList" role="listbox">
-					{shown.map((o, i) => (
-						<li
-							key={String(o.value)}
-							id={`${listId}-${i}`}
-							role="option"
-							aria-selected={chosen === o}
-							className={`_afComboOption${i === active ? ' _active' : ''}${chosen === o ? ' _chosen' : ''}`}
-							onMouseDown={e => e.preventDefault()}
-							onMouseEnter={() => setActive(i)}
-							onClick={() => pick(o)}
-						>
-							{o.label}
-						</li>
-					))}
-					{!shown.length && (
-						<li className="_afComboNote" aria-disabled="true">
-							No match for "{query.trim()}"
-						</li>
-					)}
-					{notes.map((o, i) => (
-						<li key={`note${i}`} className="_afComboNote" aria-disabled="true">
-							{o.label}
-						</li>
-					))}
-				</ul>
+				// LZT-2938: drawn over the page, so the side panel's own scroll never cuts it off.
+				<FloatLayer anchor={boxRef.current} matchWidth>
+					<ul id={listId} ref={listRef} className="_afComboList" role="listbox">
+						{shown.map((o, i) => (
+							<li
+								key={String(o.value)}
+								id={`${listId}-${i}`}
+								role="option"
+								aria-selected={chosen === o}
+								className={`_afComboOption${i === active ? ' _active' : ''}${chosen === o ? ' _chosen' : ''}`}
+								onMouseDown={e => e.preventDefault()}
+								onMouseEnter={() => setActive(i)}
+								onClick={() => pick(o)}
+							>
+								{o.label}
+							</li>
+						))}
+						{!shown.length && (
+							<li className="_afComboNote" aria-disabled="true">
+								No match for "{query.trim()}"
+							</li>
+						)}
+						{notes.map((o, i) => (
+							<li key={`note${i}`} className="_afComboNote" aria-disabled="true">
+								{o.label}
+							</li>
+						))}
+					</ul>
+				</FloatLayer>
 			)}
 		</span>
 	);
