@@ -39,6 +39,7 @@ import {
 import { handleKeyDown, handleBeforeInput } from './core/input';
 import { readSelection, writeSelection } from './core/selection';
 import { handleCopy, handleCut, handlePaste } from './core/clipboard';
+import { lineUnder, openLineAtCaret } from './core/open-line';
 import { History, applyTransactionInverse, applyTransactionForward } from './core/history';
 import { fingerprintTransaction } from './core/fingerprint';
 import { HeadingRail } from './blocks/BlockRenderer';
@@ -3239,6 +3240,13 @@ export const BlockEditor = forwardRef<BlockEditorRef, BlockEditorProps>(function
 			);
 			if (pastedDocs.length && onImageUpload) {
 				e.preventDefault();
+				// LZ-864: a caret on a line inside a multi-line paragraph opens that line.
+				const opened = openLineAtCaret(docRef.current, sel);
+				if (opened) {
+					docRef.current = opened.doc;
+					attachFiles(pastedDocs, opened.blockId, opened.blockId);
+					return;
+				}
 				const here = findBlock(docRef.current, sel.focus.blockId);
 				const empty =
 					!!here &&
@@ -3262,20 +3270,33 @@ export const BlockEditor = forwardRef<BlockEditorRef, BlockEditorProps>(function
 						// paragraph (e.g. a fresh blank line), replace it in place so
 						// we don't leave a stray empty block above the image;
 						// otherwise insert after the current block.
-						const currentBlockId = sel.focus.blockId;
-						const currentBlock = findBlock(docRef.current, currentBlockId);
+						//
+						// LZ-864: a caret on a line INSIDE a multi-line paragraph first
+						// opens that line (the paragraph is split around it) and the
+						// image takes it, so it lands where the caret is rather than after
+						// the paragraph's last line. A fresh line under the image keeps
+						// the caret in the same gap for a second picture.
+						const opened = openLineAtCaret(docRef.current, sel);
+						const base = opened ? opened.doc : docRef.current;
+						const currentBlockId = opened ? opened.blockId : sel.focus.blockId;
+						const currentBlock = findBlock(base, currentBlockId);
 						const replaceInPlace =
 							!!currentBlock &&
 							currentBlock.type === 'paragraph' &&
 							currentBlock.children.length === 0 &&
 							getTextLength(currentBlock.content) === 0;
 						const imgBlock = createBlock('image');
-						const { doc: newDoc, caret } = withLineAfterImage(
-							replaceInPlace
-								? updateBlock(docRef.current, currentBlockId, () => imgBlock)
-								: insertBlockAfter(docRef.current, currentBlockId, imgBlock),
-							imgBlock.id,
-						);
+						const placed = replaceInPlace
+							? updateBlock(base, currentBlockId, () => imgBlock)
+							: insertBlockAfter(base, currentBlockId, imgBlock);
+						// A picture that took an empty line (opened here or typed) leaves the
+						// caret on a fresh line under it, so the next picture stacks below it;
+						// the replaced line's id is gone, and a caret left on it would send
+						// the next paste to the end of the document.
+						const { doc: newDoc, caret } =
+							opened || replaceInPlace
+								? lineUnder(placed, imgBlock.id)
+								: withLineAfterImage(placed, imgBlock.id);
 						setDoc(newDoc);
 						docRef.current = newDoc;
 						if (caret) {
