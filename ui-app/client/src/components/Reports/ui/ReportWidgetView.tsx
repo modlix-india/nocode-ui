@@ -648,7 +648,15 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 					/>
 				);
 			case 'LIST':
-				return <List out={shown} fmt={fmt} rowHref={rowHref} navigate={navigate} />;
+				return (
+					<List
+						out={shown}
+						fmt={fmt}
+						rowHref={rowHref}
+						navigate={navigate}
+						wrap={style.wrapRows === true}
+					/>
+				);
 			case 'CROSSTAB': {
 				const dims = dimensionColumns(shown).filter(c => c.key !== 'currency');
 				const m = axes?.ys[0];
@@ -1442,16 +1450,19 @@ function List({
 	fmt,
 	rowHref,
 	navigate,
+	wrap,
 }: Readonly<{
 	out: ReportSuccess;
 	fmt: FormatOptions;
 	rowHref?: (row: Record<string, any>) => string | undefined;
 	navigate: Navigator;
+	/** style.wrapRows: long rows wrap instead of ending in an ellipsis. */
+	wrap?: boolean;
 }>) {
 	const dims = dimensionColumns(out);
 	const ms = measureColumns(out);
 	return (
-		<ul className="_rpList">
+		<ul className={wrap ? '_rpList _rpListWrap' : '_rpList'}>
 			{out.rows.map((r, i) => {
 				const href = rowHref?.(r);
 				return (
