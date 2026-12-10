@@ -44,6 +44,25 @@ export function markRow(t: { row: Record<string, any>; measure?: string }): Reco
 	return t.measure ? { ...t.row, _measure: t.measure } : t.row;
 }
 
+/**
+ * The Open entries of a chart mark's menu: one per mark on the clicked spot whose link differs
+ * (LZT-2936: Won and lost meeting at one point opens the won deals and the lost deals, each its
+ * own entry named after its line). A single link keeps the plain "Open".
+ */
+export function markOpens(
+	t: { row: Record<string, any>; measure?: string; label?: string; spot?: any[] },
+	href: (row: Record<string, any>) => string | undefined,
+): { label: string; href: string }[] {
+	const out: { label: string; href: string; name?: string }[] = [];
+	for (const m of t.spot?.length ? t.spot : [t]) {
+		const h = href(markRow(m));
+		if (h && !out.some(o => o.href === h))
+			out.push({ label: 'Open', href: h, name: m.label ?? m.measure });
+	}
+	if (out.length < 2) return out.map(({ label, href }) => ({ label, href }));
+	return out.map(o => ({ label: o.name ? `Open ${o.name}` : 'Open', href: o.href }));
+}
+
 /** The row key a placeholder reads: `week` for `week.fromEpoch` (LZT-2936), else the name. */
 export function rowKeyOf(name: string): string {
 	const m = BUCKET_SUFFIX.exec(name);
