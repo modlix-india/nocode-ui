@@ -3,7 +3,13 @@ import { setData } from '../../context/StoreContext';
 import { AlertPermission, CallAlerts } from './alerts';
 import { getAuthWatch, inDesigner } from './auth';
 import { CredentialError, callServerFunction, fetchCredentials } from './credentials';
-import { CallDisplay, computeDisplay, DisplayTicker, sameDisplay } from './display';
+import {
+	CallDisplay,
+	clockOnlyChange,
+	computeDisplay,
+	DisplayTicker,
+	sameDisplay,
+} from './display';
 import { getCallProvider } from './registry';
 import { CallSounds, localStore, Tone, userKey } from './sounds';
 import { getTabSync, TabChannel } from './tabs';
@@ -367,8 +373,13 @@ function writeDisplay(session: Session) {
 	// The stamp wrote the state, and that write wrote the display.
 	if (stampCall(session, d)) return;
 	if (!sameDisplay(session.display, d)) {
+		// A clock tick writes only the seconds and their text (LZT-2959); any other change the
+		// whole display, as before.
+		const clock = clockOnlyChange(session.display, d);
 		session.display = d;
-		setData(session.displayPath, duplicate(d), session.pageName);
+		if (clock)
+			for (const k of clock) setData(`${session.displayPath}.${k}`, d[k], session.pageName);
+		else setData(session.displayPath, duplicate(d), session.pageName);
 	}
 	ticker.update(d);
 }

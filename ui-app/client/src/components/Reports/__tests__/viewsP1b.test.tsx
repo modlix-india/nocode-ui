@@ -141,7 +141,12 @@ test("a column's own link (LZT-2907): its cells open it, the other cells still o
 			},
 		},
 	};
-	const tasks: ReportSpec = { v: 1, source: 'myTasks', params: { page: 0 }, view: { type: 'TABLE' } };
+	const tasks: ReportSpec = {
+		v: 1,
+		source: 'myTasks',
+		params: { page: 0 },
+		view: { type: 'TABLE' },
+	};
 	act(() =>
 		root.render(
 			<ReportWidgetView
@@ -480,4 +485,78 @@ describe('drawers, modals and menus are in a portal under body (Style drawer bug
 		});
 		expect(modal()).toBeNull();
 	});
+});
+
+test('LZT-2936: two lines meeting at one point offer one Open per line', async () => {
+	const nav = jest.fn();
+	const spec: ReportSpec = {
+		v: 1,
+		source: 'cases',
+		measures: [
+			{ fn: 'COUNT', as: 'won' },
+			{ fn: 'COUNT', as: 'lost' },
+		],
+		groupBy: [{ field: 'productId', as: 'p' }],
+		view: { type: 'LINE', x: 'p' },
+	};
+	const catalog = {
+		...FIXTURE_CATALOG,
+		defaults: [
+			...(FIXTURE_CATALOG.defaults ?? []),
+			{
+				id: 'wonLostT',
+				name: 'Won and lost',
+				spec,
+				markLink: { path: '/deals?s={_measure}&p={p}' },
+			},
+		],
+	} as any;
+	act(() =>
+		root.render(
+			<ReportWidgetView
+				transport={fixtureTransport}
+				runFunction={RUN}
+				catalog={catalog}
+				spec={spec}
+				defaultId="wonLostT"
+				onNavigate={nav}
+			/>,
+		),
+	);
+	await settle();
+	await settle();
+	const menu = () =>
+		[...document.body.querySelectorAll('[role="menu"] ._rpMenuItem')].map(b => b.textContent);
+	// One line hit: the plain Open.
+	act(() => chartProps.current.onMarkClick({ datasetIndex: 1, index: 0, x: 10, y: 10 }));
+	expect(menu().filter(t => t?.startsWith('Open'))).toEqual(['Open']);
+	act(() => button('Open')!.click());
+	expect(nav).toHaveBeenLastCalledWith('/deals?s=lost&p=p1');
+	// Both lines on the same spot (the Lost point was hit first): both open, in legend order.
+	act(() =>
+		chartProps.current.onMarkClick({
+			datasetIndex: 1,
+			index: 0,
+			x: 10,
+			y: 10,
+			also: [{ datasetIndex: 0, index: 0 }],
+		}),
+	);
+	const opens = menu().filter(t => t?.startsWith('Open'));
+	expect(opens).toHaveLength(2);
+	// The sample data names both lines Count; the catalog's Won deals and Lost deals read as such.
+	expect(opens).toEqual(['Open Count 1', 'Open Count 2']);
+	act(() => button(opens[0]!)!.click());
+	expect(nav).toHaveBeenLastCalledWith('/deals?s=won&p=p1');
+	act(() =>
+		chartProps.current.onMarkClick({
+			datasetIndex: 1,
+			index: 0,
+			x: 10,
+			y: 10,
+			also: [{ datasetIndex: 0, index: 0 }],
+		}),
+	);
+	act(() => button(opens[1]!)!.click());
+	expect(nav).toHaveBeenLastCalledWith('/deals?s=lost&p=p1');
 });
