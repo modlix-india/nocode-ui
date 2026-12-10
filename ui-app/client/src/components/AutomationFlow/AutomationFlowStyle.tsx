@@ -67,13 +67,23 @@ ${PREFIX} ._afRoot { display: flex; gap: 20px; align-items: flex-start; min-widt
 /* The flow column is a container too: the lane rule under "narrow" then measures the
    column, so the lanes stack when the column is narrow (beside an open side panel in a
    narrow editor), while the panel rule still measures the whole component. */
-${PREFIX} ._afFlow { flex: 1; min-width: 0; overflow-x: auto; padding: 4px 2px 8px; container-type: inline-size; isolation: isolate; scrollbar-width: thin; }
+${PREFIX} ._afFlow { flex: 1; min-width: 0; overflow-x: auto; padding: 4px 2px 8px; container-type: inline-size; isolation: isolate; }
 /* LZT-2938: menus and picker lists are drawn over the page (FloatLayer), so the flow scrolls
    sideways on its own and nothing it holds can run under the side panel or widen the page. */
 /* LZT-2938: in the editor the flow and the panel each scroll inside the window's height
    (FlowView sets --_afFitH), so the page keeps its buttons in view. */
 ${PREFIX} ._afRoot._fit ._afFlow { max-height: var(--_afFitH); overflow: auto; overscroll-behavior: contain; }
 ${PREFIX} ._afRoot._fit ._afPanel { max-height: var(--_afFitH); }
+/* LZT-2938 (10 Dec, tester): the flow's and the panel's scroll bars show only while the pointer is
+   over them or focus is inside; scrolling by wheel, touch and keyboard works the same. */
+${PREFIX} ._afFlow, ${PREFIX} ._afPanel { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+${PREFIX} ._afFlow:hover, ${PREFIX} ._afFlow:focus-within,
+${PREFIX} ._afPanel:hover, ${PREFIX} ._afPanel:focus-within { scrollbar-color: var(--_afRail) transparent; }
+${PREFIX} ._afFlow::-webkit-scrollbar, ${PREFIX} ._afPanel::-webkit-scrollbar { width: 6px; height: 6px; }
+${PREFIX} ._afFlow::-webkit-scrollbar-track, ${PREFIX} ._afPanel::-webkit-scrollbar-track { background: transparent; }
+${PREFIX} ._afFlow::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+${PREFIX} ._afFlow:hover::-webkit-scrollbar-thumb, ${PREFIX} ._afFlow:focus-within::-webkit-scrollbar-thumb,
+${PREFIX} ._afPanel:hover::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel:focus-within::-webkit-scrollbar-thumb { background: var(--_afRail); }
 ${PREFIX}._afFloat { position: fixed; z-index: 1000; width: auto; container-type: normal; display: block; }
 ${PREFIX}._afFloat ._afAddMenu, ${PREFIX}._afFloat ._afComboList { position: static; top: auto; left: auto; right: auto; }
 ${PREFIX} ._afEmpty { color: var(--_afInkMuted); padding: 12px 0; }
@@ -331,7 +341,6 @@ ${PREFIX} ._afPanel {
 	max-height: calc(100dvh - var(--_afPanelTop) - 16px);
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	scrollbar-width: thin;
 }
 /* LZT-2938: on a narrow screen the panel opens over the page (FlowView's AsideSheet): a drawer
    from the right, or a sheet from the bottom on a phone, with a backdrop that closes it. */
