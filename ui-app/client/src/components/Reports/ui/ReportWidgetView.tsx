@@ -25,7 +25,7 @@ import {
 	linkProps,
 	listValues,
 	markLinkOf,
-	markRow,
+	markOpens,
 	Navigator,
 	openInApp,
 	rowLinkOf,
@@ -467,19 +467,34 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 
 	const onMarkClick = (m: MarkClick) => {
 		if (!shown || !config) return;
-		const ds: any = config.data.datasets[m.datasetIndex];
-		const row = ds?._treemap ? ds._leafOf?.(m.raw) : ds?._rows?.[m.index];
-		if (!row) return;
 		const axes = chartAxes(shown, view);
-		const perRow = ds._perRowSeries || (ds._treemap && m.raw?.l === 1);
-		const target: MarkTarget = {
-			row,
-			x: axes.x,
-			series: axes.series,
-			seriesValue:
-				ds._seriesKey !== undefined || perRow ? row[axes.series?.key ?? ''] : undefined,
-			measure: ds._column?.key,
+		const targetOf = (datasetIndex: number, index: number, raw?: any) => {
+			const ds: any = config.data.datasets[datasetIndex];
+			const row = ds?._treemap ? ds._leafOf?.(raw) : ds?._rows?.[index];
+			if (!row) return undefined;
+			const perRow = ds._perRowSeries || (ds._treemap && raw?.l === 1);
+			const t: MarkTarget = {
+				row,
+				x: axes.x,
+				series: axes.series,
+				seriesValue:
+					ds._seriesKey !== undefined || perRow ? row[axes.series?.key ?? ''] : undefined,
+				measure: ds._column?.key,
+				label: typeof ds.label === 'string' ? ds.label : undefined,
+			};
+			return t;
 		};
+		const first = targetOf(m.datasetIndex, m.index, m.raw);
+		if (!first) return;
+		// Other lines meeting at the same point: each can be opened (in legend order).
+		const all = [{ i: m.datasetIndex, t: first }];
+		for (const a of m.also ?? []) {
+			const t = targetOf(a.datasetIndex, a.index);
+			if (t) all.push({ i: a.datasetIndex, t });
+		}
+		all.sort((a, b) => a.i - b.i);
+		// The clicked mark stays the Keep, Exclude and Drill target; Open lists every mark on the spot.
+		const target: MarkTarget = all.length > 1 ? { ...first, spot: all.map(a => a.t) } : first;
 		const actions = markActions(eff.spec, target, catalog);
 		// The menu is in a portal: place it in window coordinates.
 		const box = rootRef.current?.querySelector('._rpCanvas') as HTMLElement | null;
@@ -1091,17 +1106,19 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 								}}
 							/>
 						) : null}
-						{markHref && markHref(markRow(mark.target)) ? (
-							<MenuItem
-								icon="fa-arrow-up-right-from-square"
-								label="Open"
-								onClick={() => {
-									const href = markHref(markRow(mark.target))!;
-									setMark(undefined);
-									navigate(href);
-								}}
-							/>
-						) : null}
+						{markHref
+							? markOpens(mark.target, markHref).map(o => (
+									<MenuItem
+										key={o.href}
+										icon="fa-arrow-up-right-from-square"
+										label={o.label}
+										onClick={() => {
+											setMark(undefined);
+											navigate(o.href);
+										}}
+									/>
+								))
+							: null}
 						<MenuItem
 							icon="fa-table"
 							label="View data"
