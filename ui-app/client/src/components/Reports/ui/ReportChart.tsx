@@ -56,6 +56,11 @@ export interface MarkClick {
 	y: number;
 	/** The parsed point (a treemap rectangle's group and its records). */
 	raw?: any;
+	/**
+	 * The other marks drawn on the very same spot (two lines meeting at one point, LZT-2936: Won 1
+	 * and Lost 1 in one week), so the menu can open each; trend and ghost lines left out.
+	 */
+	also?: { datasetIndex: number; index: number }[];
 }
 
 export interface ReportChartHandle {
@@ -127,10 +132,12 @@ function ReportChart(
 					{ intersect: true },
 					false,
 				);
-				const el = hit?.[0];
+				const real = (hit ?? []).filter((h: any) => {
+					const d = chart.data.datasets?.[h.datasetIndex];
+					return !d?._trend && !d?._ghost;
+				});
+				const el = real[0];
 				if (!el) return;
-				const ds = chart.data.datasets?.[el.datasetIndex];
-				if (ds?._trend || ds?._ghost) return;
 				let raw: any;
 				try {
 					raw = chart
@@ -145,6 +152,15 @@ function ReportChart(
 					x: event.x,
 					y: event.y,
 					raw,
+					also: real
+						.slice(1)
+						.filter(
+							(h: any) =>
+								h.index === el.index &&
+								h.datasetIndex !== el.datasetIndex &&
+								!chart.data.datasets?.[h.datasetIndex]?._treemap,
+						)
+						.map((h: any) => ({ datasetIndex: h.datasetIndex, index: h.index })),
 				});
 			},
 			onHover: (event: any, els: any[]) => {

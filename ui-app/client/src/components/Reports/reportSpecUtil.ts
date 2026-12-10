@@ -124,6 +124,13 @@ export interface MarkTarget {
 	seriesValue?: any;
 	/** The measure the clicked dataset draws (LZT-2936: `{_measure}` in a mark link). */
 	measure?: string;
+	/** The clicked dataset's legend name ("Lost deals"), for one Open per mark on the same spot. */
+	label?: string;
+	/**
+	 * Every mark drawn on the clicked spot, the clicked one included, in legend order; only when
+	 * more than one (Won 1 and Lost 1 in one week).
+	 */
+	spot?: MarkTarget[];
 }
 
 export interface MarkActions {

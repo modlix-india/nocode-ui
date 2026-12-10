@@ -131,8 +131,17 @@ function loadTab(name: string, tabs: FakeTabs): Tab {
 		session.useCallSounds(new sounds.CallSounds(() => new QuietOut()));
 		const alerts = require('../alerts');
 		session.useCallAlerts(new alerts.CallAlerts(() => new Browser()));
-		const shown = () =>
-			writes[name].filter(w => w.path === 'Store.callDisplay').map(w => w.value);
+		// What the store holds after each display write: a whole write, or a clock tick that
+		// writes only the clock fields under the display path (LZT-2959).
+		const shown = () => {
+			const out: any[] = [];
+			for (const w of writes[name]) {
+				if (w.path === 'Store.callDisplay') out.push(w.value);
+				else if (w.path.startsWith('Store.callDisplay.') && out.length)
+					out.push({ ...out[out.length - 1], [w.path.slice(18)]: w.value });
+			}
+			return out;
+		};
 		tab = { session, adapters, shown, display: () => shown()[shown().length - 1] };
 	});
 	loaded.push(tab);
@@ -498,5 +507,43 @@ describe('LZT-2208: an earlier call that is over never ends the call just placed
 			callLogId: 'log-1',
 			talkSec: 12,
 		});
+	});
+});
+
+describe('LZT-2959: a clock tick writes only the clock', () => {
+	test('during a call each second writes the seconds and their text, not the whole display', async () => {
+		const tabs = new FakeTabs();
+		const a = loadTab('A', tabs);
+		const b = loadTab('B', tabs);
+		await connect(a);
+		await connect(b);
+		a.adapters[0].emit({
+			status: 'ringing',
+			direction: 'inbound',
+			callId: 'c9',
+			from: '+919740485795',
+		});
+		frame(a, {});
+		await settle(2000);
+		a.adapters[0].emit({ status: 'connected' });
+		await settle(1500);
+		const from = { A: writes.A.length, B: writes.B.length } as Record<string, number>;
+		await settle(3000);
+		for (const t of ['A', 'B']) {
+			const paths = new Set(
+				writes[t]
+					.slice(from[t])
+					.map(w => w.path)
+					.filter(p => p.startsWith('Store.callDisplay')),
+			);
+			expect(paths.size).toBeGreaterThan(0);
+			expect(
+				[...paths].every(p => /^Store\.callDisplay\.(ring|talk)(Sec|Text)$/.test(p)),
+			).toBe(true);
+		}
+		// The clock still moves, the same in both tabs.
+		expect(a.display().talkSec).toBeGreaterThanOrEqual(4);
+		expect(a.display().talkSec).toBe(b.display().talkSec);
+		expect(a.display().phase).toBe('talking');
 	});
 });

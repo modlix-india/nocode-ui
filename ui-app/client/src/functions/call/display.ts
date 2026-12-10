@@ -294,6 +294,35 @@ export function sameDisplay(a: CallDisplay | undefined, b: CallDisplay): boolean
 	return true;
 }
 
+/** The fields the 1 s clock moves; everything else changes only when the call does. */
+export const CLOCK_FIELDS: ReadonlyArray<keyof CallDisplay> = [
+	'ringSec',
+	'ringText',
+	'talkSec',
+	'talkText',
+];
+
+/**
+ * The clock fields to write when only the clock moved since `a` (LZT-2959), else undefined (write
+ * the whole display). Rewriting the whole object every second makes every binding under the
+ * display path run again in every tab (about 160 ms a second on a busy Deals tab, against 5 ms
+ * for the two fields that changed).
+ */
+export function clockOnlyChange(
+	a: CallDisplay | undefined,
+	b: CallDisplay,
+): Array<keyof CallDisplay> | undefined {
+	if (!a) return undefined;
+	const changed: Array<keyof CallDisplay> = [];
+	for (const k of Object.keys(b) as Array<keyof CallDisplay>) {
+		if (a[k] === b[k]) continue;
+		if (!CLOCK_FIELDS.includes(k)) return undefined;
+		changed.push(k);
+	}
+	if (Object.keys(a).length !== Object.keys(b).length) return undefined;
+	return changed.length ? changed : undefined;
+}
+
 /** Whether the display has a clock that moves: only while a call is up and not over. */
 export function clockRuns(d: CallDisplay): boolean {
 	return CLOCK_PHASES.has(d.phase) && !d.final;
