@@ -182,7 +182,7 @@ describe('ConditionBuilder with a dependent field', () => {
 		expect(stageBodies()).toEqual([{}]);
 	});
 
-	it('a field without dependsOn posts {} and never clears', async () => {
+	it('a field without dependsOn posts {} (then asks the name of a value it lacks) and never clears', async () => {
 		const onChange = jest.fn();
 		const g: ConditionGroup = {
 			operator: 'AND',
@@ -191,7 +191,7 @@ describe('ConditionBuilder with a dependent field', () => {
 		await render(g, onChange);
 		await flush();
 		const prodBodies = mockPost.mock.calls.filter(c => c[0].endsWith('/prods')).map(c => c[1]);
-		expect(prodBodies).toEqual([{}]);
+		expect(prodBodies).toEqual([{}, { values: ['gone'] }]);
 		expect(onChange).not.toHaveBeenCalled();
 	});
 });
