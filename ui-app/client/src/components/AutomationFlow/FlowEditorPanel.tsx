@@ -115,7 +115,14 @@ function OptionsInput({
 	/** Clear the chosen value when `args` changed and the new list no longer holds it. */
 	clearWhenGone?: boolean;
 }) {
-	const { opts, loaded } = useOptionsState(ref, appCode, args);
+	// The chosen value stays named even when the list lacks it (inactive, or added since): LZT-2961.
+	// A dependent field is not: a value its new list lacks is cleared instead (clearWhenGone).
+	const { opts, loaded, base } = useOptionsState(
+		ref,
+		appCode,
+		args,
+		clearWhenGone ? undefined : value,
+	);
 	const argKey = stableArgs(args);
 	const lastArgs = useRef(argKey);
 	const pending = useRef(false);
@@ -127,8 +134,8 @@ function OptionsInput({
 		if (!clearWhenGone || !loaded || !pending.current) return;
 		pending.current = false;
 		const has = value !== undefined && value !== null && value !== '';
-		if (has && opts.length && !opts.some(o => String(o.value) === String(value))) onChange('');
-	}, [loaded, opts, argKey]);
+		if (has && base.length && !base.some(o => String(o.value) === String(value))) onChange('');
+	}, [loaded, base, argKey]);
 	if (!opts.length)
 		return (
 			<input
@@ -186,7 +193,7 @@ function MultiValueInput({
 	label: string;
 	args?: Record<string, any>;
 }) {
-	const { opts } = useOptionsState(ref, appCode, args);
+	const { opts } = useOptionsState(ref, appCode, args, value);
 	const [draft, setDraft] = useState('');
 	const list = listOf(value);
 	const labelOf = (x: any) => opts.find(o => String(o.value) === String(x))?.label ?? String(x);
@@ -794,7 +801,9 @@ function StopWhen({
 								aria-label={`Stop ${n}: when`}
 								value={x.key ?? ''}
 								onChange={e =>
-									setList(list.map((y, j) => (j === i ? { key: e.target.value } : y)))
+									setList(
+										list.map((y, j) => (j === i ? { key: e.target.value } : y)),
+									)
 								}
 							>
 								<option value="">Choose…</option>
@@ -824,7 +833,9 @@ function StopWhen({
 								onChange={filter =>
 									setList(
 										list.map((y, j) =>
-											j === i ? { key: y.key, ...(filter ? { filter } : {}) } : y,
+											j === i
+												? { key: y.key, ...(filter ? { filter } : {}) }
+												: y,
 										),
 									)
 								}
