@@ -25,6 +25,7 @@ import {
 	linkProps,
 	listValues,
 	markLinkOf,
+	markRow,
 	Navigator,
 	openInApp,
 	rowLinkOf,
@@ -422,6 +423,9 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 			lists: listValues(eff.spec),
 			period: out?.period,
 			timeZone: catalog?.timeZone,
+			buckets: Object.fromEntries(
+				(eff.spec?.groupBy ?? []).filter(g => g.bucket).map(g => [g.as, g.bucket!]),
+			),
 		}),
 		[eff.spec, out?.period, catalog?.timeZone],
 	);
@@ -474,6 +478,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 			series: axes.series,
 			seriesValue:
 				ds._seriesKey !== undefined || perRow ? row[axes.series?.key ?? ''] : undefined,
+			measure: ds._column?.key,
 		};
 		const actions = markActions(eff.spec, target, catalog);
 		// The menu is in a portal: place it in window coordinates.
@@ -648,7 +653,15 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 					/>
 				);
 			case 'LIST':
-				return <List out={shown} fmt={fmt} rowHref={rowHref} navigate={navigate} />;
+				return (
+					<List
+						out={shown}
+						fmt={fmt}
+						rowHref={rowHref}
+						navigate={navigate}
+						wrap={style.wrapRows === true}
+					/>
+				);
 			case 'CROSSTAB': {
 				const dims = dimensionColumns(shown).filter(c => c.key !== 'currency');
 				const m = axes?.ys[0];
@@ -1086,12 +1099,12 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 								}}
 							/>
 						) : null}
-						{markHref && markHref(mark.target.row) ? (
+						{markHref && markHref(markRow(mark.target)) ? (
 							<MenuItem
 								icon="fa-arrow-up-right-from-square"
 								label="Open"
 								onClick={() => {
-									const href = markHref(mark.target.row)!;
+									const href = markHref(markRow(mark.target))!;
 									setMark(undefined);
 									navigate(href);
 								}}
@@ -1442,16 +1455,19 @@ function List({
 	fmt,
 	rowHref,
 	navigate,
+	wrap,
 }: Readonly<{
 	out: ReportSuccess;
 	fmt: FormatOptions;
 	rowHref?: (row: Record<string, any>) => string | undefined;
 	navigate: Navigator;
+	/** style.wrapRows: long rows wrap instead of ending in an ellipsis. */
+	wrap?: boolean;
 }>) {
 	const dims = dimensionColumns(out);
 	const ms = measureColumns(out);
 	return (
-		<ul className="_rpList">
+		<ul className={wrap ? '_rpList _rpListWrap' : '_rpList'}>
 			{out.rows.map((r, i) => {
 				const href = rowHref?.(r);
 				return (
