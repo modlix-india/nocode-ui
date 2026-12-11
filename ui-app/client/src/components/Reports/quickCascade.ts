@@ -113,6 +113,15 @@ export function quickOptionsFunction(
 	return typeof fn === 'string' && fn.includes('.') ? fn : undefined;
 }
 
+/**
+ * Whether the dashboard bar shows a quick filter: a source has its field (its values can be
+ * listed), or the catalog names an options function for it (a function parameter such as the
+ * first call time of day, whose choices only that function knows).
+ */
+export function quickFilterShown(catalog: ReportCatalog | undefined, field: string): boolean {
+	return !!valuesSpec(catalog, field) || !!quickOptionsFunction(catalog, field);
+}
+
 /** A 10 digit Google Ads customer id reads 123-456-7890, as on the Ad accounts screen. */
 function idText(id: any): string {
 	const t = String(id);

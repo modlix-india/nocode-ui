@@ -10,6 +10,7 @@ import {
 import {
 	canvasPng,
 	downloadText,
+	exportExcel,
 	exportFileName,
 	exportPdf,
 	pdfDocument,
@@ -558,6 +559,13 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		setPop(undefined);
 		if (out) downloadText(toCsv(out), exportFileName(title, 'csv'), 'text/csv;charset=utf-8');
 	};
+	// The same rows as the CSV, made into an .xlsx by the platform (api/core/spreadsheet).
+	const exportWidgetExcel = async () => {
+		setPop(undefined);
+		if (!transport || !out) return;
+		setNotice('Making the Excel file');
+		setNotice(await exportExcel(transport, out, exportFileName(title, 'xlsx')));
+	};
 	const exportWidgetPdf = async () => {
 		setPop(undefined);
 		const item = makePdfItem();
@@ -928,6 +936,12 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 										label="Export CSV"
 										disabled={!out}
 										onClick={exportCsv}
+									/>
+									<MenuItem
+										icon="fa-file-excel"
+										label="Export Excel"
+										disabled={!out || !transport?.postFile}
+										onClick={exportWidgetExcel}
 									/>
 									<MenuItem
 										icon="fa-file-pdf"

@@ -51,12 +51,13 @@ import {
 	reportFile,
 } from '../reportExport';
 import { labelOf } from '../reportFormat';
-import { fieldLabel, valuesSpec } from '../reportSpecUtil';
+import { fieldLabel } from '../reportSpecUtil';
 import {
 	QuickPicks,
 	pruneQuick,
 	mergeQuickOptions,
 	quickDependents,
+	quickFilterShown,
 	quickOptionsFunction,
 	quickOptionsKey,
 	quickValuesSpec,
@@ -234,13 +235,16 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 	const loadValues = useCallback(
 		async (field: string, quick?: QuickPicks): Promise<PickOption[]> => {
 			const vs = quickValuesSpec(catalog, field, quick);
-			if (!vs || !transport) return [];
+			if (!transport) return [];
 			// One request: the values with data plus every connected asset (no data yet ones flagged).
+			// A quick filter no source has a field for (a function parameter such as the first call
+			// time of day) gets its choices from its options function alone.
 			const optionsFn = quickOptionsFunction(catalog, field);
 			if (optionsFn) {
 				const a = await runQuickOptions(transport, optionsFn, field, vs, quick ?? {});
 				return mergeQuickOptions(a.rows, a.connected);
 			}
+			if (!vs) return [];
 			const r = await runReport(transport, runFunction, vs);
 			if (!r.ok) throw new Error(errorText(r.error));
 			return r.rows.map(row => ({ value: row.k, label: labelOf(row, 'k') }));
@@ -859,7 +863,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 										</>
 									) : null}
 									{(catalog.quickFilters ?? []).map(f =>
-										valuesSpec(catalog, f) ? (
+										quickFilterShown(catalog, f) ? (
 											<MultiPick
 												key={f}
 												label={fieldLabel(catalog, f)}

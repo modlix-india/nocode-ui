@@ -195,8 +195,9 @@ const scoped = new WeakMap<ReportCatalog, Map<string, ReportCatalog>>();
 
 /**
  * The catalog as one group sees it: only the defaults that group seeds (none for a user
- * group). A name that is no group at all (a P1a page's own `name`, e.g. `main`) keeps every
- * default, as before groups. Same input, same object (documents reconcile once per catalog).
+ * group), and the group's own `quickFilters` when it lists them (else the catalog's). A name
+ * that is no group at all (a P1a page's own `name`, e.g. `main`) keeps every default, as
+ * before groups. Same input, same object (documents reconcile once per catalog).
  */
 export function catalogForGroup(
 	catalog: ReportCatalog | undefined,
@@ -209,9 +210,17 @@ export function catalogForGroup(
 	let c = byGroup.get(g);
 	if (c) return c;
 	if (isUserGroupId(g)) c = { ...catalog, defaults: [] };
-	else if (appGroups(catalog).some(a => a.id === g))
-		c = { ...catalog, defaults: (catalog.defaults ?? []).filter(d => groupOfDefault(d) === g) };
-	else c = catalog;
+	else if (appGroups(catalog).some(a => a.id === g)) {
+		// A group may list its own quick filters (the first call group adds a time of day one).
+		const own = catalog.groups?.[g]?.quickFilters;
+		c = {
+			...catalog,
+			defaults: (catalog.defaults ?? []).filter(d => groupOfDefault(d) === g),
+			...(Array.isArray(own)
+				? { quickFilters: own.filter(f => typeof f === 'string' && f) }
+				: {}),
+		};
+	} else c = catalog;
 	byGroup.set(g, c);
 	return c;
 }
