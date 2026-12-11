@@ -40,6 +40,8 @@ import { handleKeyDown, handleBeforeInput } from './core/input';
 import { readSelection, writeSelection } from './core/selection';
 import { handleCopy, handleCut, handlePaste } from './core/clipboard';
 import { lineUnder, openLineAtCaret } from './core/open-line';
+import { sideBySideChanges } from './core/image-row';
+import { isTextBlock, tableFromBlocks } from './core/turn-into-table';
 import { History, applyTransactionInverse, applyTransactionForward } from './core/history';
 import { fingerprintTransaction } from './core/fingerprint';
 import { HeadingRail } from './blocks/BlockRenderer';
@@ -3357,8 +3359,11 @@ export const BlockEditor = forwardRef<BlockEditorRef, BlockEditorProps>(function
 					: doc.blocks[doc.blocks.length - 1]?.id;
 			if (!anchorId) return false;
 			const placed: { blockId: string; file: File }[] = [];
+			// LZ-868: several pictures dropped together land side by side (one row); the
+			// picture toolbar's "Stack" puts any of them back on its own line.
+			const asRow = files.length > 1;
 			for (const file of files) {
-				const imgBlock = createBlock('image');
+				const imgBlock = createBlock('image', '', asRow ? { inline: true } : {});
 				doc = insertBlockAfter(doc, anchorId, imgBlock);
 				anchorId = imgBlock.id;
 				placed.push({ blockId: imgBlock.id, file });
@@ -3778,6 +3783,26 @@ export const BlockEditor = forwardRef<BlockEditorRef, BlockEditorProps>(function
 			const detail = (e as CustomEvent).detail;
 			const block = findBlock(docRef.current, detail.blockId);
 			if (!block) return;
+			// LZ-868: "Side by side" / "Stack" on a picture's toolbar. One undo step even when the picture's
+			// neighbour changes too (placing joins the two; stacking may leave a row of one, which is stacked).
+			if (typeof detail.sideBySide === 'boolean') {
+				let result: ApplyResult = { doc: docRef.current, ops: [], selection: null };
+				for (const change of sideBySideChanges(
+					docRef.current,
+					detail.blockId,
+					detail.sideBySide,
+				)) {
+					const target = findBlock(result.doc, change.id);
+					if (!target) continue;
+					const step = setBlockPropsOp(result.doc, change.id, {
+						...target.props,
+						inline: change.inline,
+					});
+					result = { doc: step.doc, ops: [...result.ops, ...step.ops], selection: null };
+				}
+				if (result.ops.length) apply(result);
+				return;
+			}
 			const props: BlockProps = { ...block.props };
 			for (const key of [
 				'width',
@@ -4307,6 +4332,31 @@ export const BlockEditor = forwardRef<BlockEditorRef, BlockEditorProps>(function
 						}}
 						onTurnInto={(id, newType) => {
 							const ids = selectedBlockIdsRef.current;
+							if (newType === 'table') {
+								// LZ-868: the text of the block (or of every selected block) becomes
+								// the table's cells, a row per line; one reversible step.
+								// A picture, table or divider in the set is left as it is: only
+								// text blocks become rows.
+								const blocks = (ids.length > 1 && ids.includes(id) ? ids : [id])
+									.map(t => findBlock(docRef.current, t))
+									.filter(
+										(b): b is NonNullable<typeof b> => !!b && isTextBlock(b),
+									);
+								if (blocks.length)
+									apply(
+										replaceBlocksOp(
+											docRef.current,
+											blocks.map(b => b.id),
+											[tableFromBlocks(blocks)],
+										),
+									);
+								setBlockMenu({
+									open: false,
+									blockId: '',
+									position: { x: 0, y: 0 },
+								});
+								return;
+							}
 							if (ids.length > 1 && ids.includes(id)) {
 								// Convert every selected block; the highlight survives so the
 								// user can keep acting on the same set.
