@@ -141,6 +141,20 @@ export const styleProperties: Array<StylePropertyDefinition> = [
 		'The rail length between two cards.',
 	),
 	v('Flow Geometry', 'Panel Width', 'automationFlowPanelWidth', '--_afPanelWidth'),
+	v(
+		'Flow Geometry',
+		'Card Height',
+		'automationFlowCardHeight',
+		'--_afCardHeight',
+		'The one height of a WHEN, DO, IF or side by side card; longer text scrolls inside.',
+	),
+	v(
+		'Flow Geometry',
+		'Short Card Height',
+		'automationFlowShortCardHeight',
+		'--_afShortCardHeight',
+		'The one height of a WAIT, END or GO BACK card.',
+	),
 ];
 
 export const styleDefaults = new Map<string, string>(
