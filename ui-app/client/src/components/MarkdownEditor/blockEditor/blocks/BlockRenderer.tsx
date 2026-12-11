@@ -11,8 +11,10 @@ import {
 	AlignCenter,
 	AlignLeft,
 	AlignRight,
+	Columns2,
 	Crop,
 	Loader2,
+	Rows2,
 	Lock,
 	Maximize2,
 	MoreHorizontal,
@@ -21,6 +23,7 @@ import {
 	Unlock,
 } from 'lucide-react';
 import type { Block } from '../core/types';
+import { hasImageNeighbour } from '../core/image-row';
 import { useSecureSrc } from '../../../util/useSecureSrc';
 import { TextContent } from './TextContent';
 import { getRegisteredComponent } from './component-registry';
@@ -1411,6 +1414,9 @@ function ImageBlock({ block }: { block: Block; readOnly?: boolean }) {
 
 	// --- Image selection, resize, crop, and toolbar state ---
 	const isInline = block.props.inline === true;
+	// LZ-868: a picture with a picture right before or after it can be placed beside it.
+	const editorDoc = useEditorDoc();
+	const canSitBeside = !isInline && !!editorDoc && hasImageNeighbour(editorDoc, block.id);
 	const [selected, setSelected] = useState(false);
 	// Tell the editor which image is selected, so Backspace / Delete remove it (LZ-831).
 	const onImageSelect = useEditorBlockEnv()?.onImageSelect;
@@ -2175,6 +2181,31 @@ function ImageBlock({ block }: { block: Block; readOnly?: boolean }) {
 					}}
 					onMouseDown={e => e.stopPropagation()}
 				>
+					{/* LZ-868: place this picture beside its neighbour, or stack it again. */}
+					{(isInline || canSitBeside) && (
+						<button
+							type="button"
+							aria-pressed={isInline}
+							onClick={() => dispatchImageUpdate({ sideBySide: !isInline })}
+							title={isInline ? t('image.stack') : t('image.sideBySide')}
+							style={{
+								display: 'flex',
+								alignItems: 'center',
+								gap: 6,
+								width: 'fit-content',
+								background: 'none',
+								border: '1px solid var(--mde-border-primary, #ddd)',
+								borderRadius: 6,
+								cursor: 'pointer',
+								padding: '4px 8px',
+								color: 'var(--mde-text-primary, #333)',
+								fontSize: 13,
+							}}
+						>
+							{isInline ? <Rows2 size={15} /> : <Columns2 size={15} />}
+							<span>{isInline ? t('image.stack') : t('image.sideBySide')}</span>
+						</button>
+					)}
 					{/* Row 0: layout — left/center/right/full. Hidden for
               inline images (they live in text flow, no anchor to
               choose). Mutually exclusive: picking any one clears the
