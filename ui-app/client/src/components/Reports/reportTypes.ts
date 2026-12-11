@@ -494,6 +494,8 @@ export interface CatalogGroup {
 	label?: string;
 	order?: number;
 	authorityAny?: string[];
+	/** This group's quick filters, in place of the catalog's `quickFilters` (absent: the catalog's). */
+	quickFilters?: string[];
 }
 
 export interface ReportCatalog {
@@ -522,6 +524,11 @@ export interface ReportCatalog {
 	 * shown as "no data yet". Absent: the dropdown lists the values that have rows, as before.
 	 */
 	quickFilterOptions?: Record<string, string>;
+	/**
+	 * Names for quick filters no source field names (a function parameter such as `hourBand`):
+	 * `{ hourBand: 'Time of day' }`. A source field's own label still wins.
+	 */
+	quickFilterLabels?: Record<string, string>;
 	hierarchies?: Record<string, CatalogHierarchy>;
 	sources: Record<string, CatalogSource>;
 	defaults?: CatalogDefault[];

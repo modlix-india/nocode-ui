@@ -15,10 +15,10 @@ import {
 } from './reportTypes';
 
 /**
- * Export and import (CONTRACT 8.2): CSV from rows the widget holds or a records export run,
- * PDF through the app's `<ns>.reportPdf(document)` (pdf-render, never a third-party API), and
- * the widget / dashboard file (specs only, never data). Pure where it can be, so it is tested
- * without a browser download.
+ * Export and import (CONTRACT 8.2): CSV and Excel (`api/core/spreadsheet`) from rows the widget
+ * holds or a records export run, PDF through the app's `<ns>.reportPdf(document)` (pdf-render,
+ * never a third-party API), and the widget / dashboard file (specs only, never data). Pure where
+ * it can be, so it is tested without a browser download.
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -39,27 +39,35 @@ export function csvCell(v: any): string {
 }
 
 /**
- * The CSV of a result (CONTRACT 8.2): headers are the column labels; measure values raw
- * (unformatted numbers), dates as the ISO value the runner gave, a dimension with a lookup as
- * its label (its key alone means nothing to a reader).
+ * The rows of an export, header row first (CONTRACT 8.2): what CSV and Excel both write.
+ * Headers are the column labels; measure values raw (unformatted numbers), dates as the ISO
+ * value the runner gave, a dimension with a lookup as its label (its key alone means nothing
+ * to a reader).
  */
-export function toCsv(out: Pick<ReportSuccess, 'columns' | 'rows'>): string {
+export function exportRows(out: Pick<ReportSuccess, 'columns' | 'rows'>): any[][] {
 	const cols = visibleColumns(out);
-	const lines = [cols.map(c => csvCell(c.label ?? c.key)).join(',')];
+	const lines: any[][] = [cols.map(c => c.label ?? c.key)];
 	for (const r of out.rows ?? []) {
 		lines.push(
-			cols
-				.map(c => {
-					if (c.kind !== 'MEASURE') {
-						const l = r[`${c.key}_label`];
-						if (l !== undefined && l !== null && l !== '') return csvCell(l);
-					}
-					return csvCell(r[c.key]);
-				})
-				.join(','),
+			cols.map(c => {
+				if (c.kind !== 'MEASURE') {
+					const l = r[`${c.key}_label`];
+					if (l !== undefined && l !== null && l !== '') return l;
+				}
+				return r[c.key];
+			}),
 		);
 	}
-	return lines.join('\r\n') + '\r\n';
+	return lines;
+}
+
+/** The CSV of a result: `exportRows`, one line each. */
+export function toCsv(out: Pick<ReportSuccess, 'columns' | 'rows'>): string {
+	return (
+		exportRows(out)
+			.map(r => r.map(csvCell).join(','))
+			.join('\r\n') + '\r\n'
+	);
 }
 
 function pad(n: number) {
@@ -94,6 +102,52 @@ export function downloadText(text: string, fileName: string, mime: string) {
 	// The byte order mark lets a spreadsheet read UTF-8 names (Hindi, accents) correctly.
 	const body = mime.startsWith('text/csv') ? '﻿' + text : text;
 	downloadBlob(new Blob([body], { type: mime }), fileName);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Excel
+
+/** The platform endpoint that turns rows into a spreadsheet file (as the apps' own exports use). */
+export const SPREADSHEET_PATH = 'api/core/spreadsheet';
+
+/** One spreadsheet cell: the endpoint takes text, numbers and true / false, never a null. */
+export function sheetCell(v: any): string | number | boolean {
+	if (v === null || v === undefined) return '';
+	if (typeof v === 'number') return Number.isFinite(v) ? v : '';
+	if (typeof v === 'boolean') return v;
+	return typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+
+export interface SpreadsheetRequest {
+	type: 'XLSX';
+	name: string;
+	/** Header row first, then one row per record: the same rows as the CSV. */
+	data: Array<Array<string | number | boolean>>;
+}
+
+/** The body for `api/core/spreadsheet`: the export rows as an .xlsx named after the widget. */
+export function excelRequest(
+	out: Pick<ReportSuccess, 'columns' | 'rows'>,
+	fileName: string,
+): SpreadsheetRequest {
+	return { type: 'XLSX', name: fileName, data: exportRows(out).map(r => r.map(sheetCell)) };
+}
+
+/** Makes the .xlsx on the platform and downloads it. Answers an error text, or '' when done. */
+export async function exportExcel(
+	transport: ReportTransport,
+	out: Pick<ReportSuccess, 'columns' | 'rows'>,
+	fileName: string,
+): Promise<string> {
+	if (!transport.postFile) return 'Excel export is not set up here.';
+	try {
+		const blob = await transport.postFile(SPREADSHEET_PATH, excelRequest(out, fileName));
+		if (!blob || !blob.size) return 'The Excel file did not come back.';
+		downloadBlob(blob, fileName);
+		return '';
+	} catch (e: any) {
+		return e?.message || 'The Excel file could not be made.';
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
