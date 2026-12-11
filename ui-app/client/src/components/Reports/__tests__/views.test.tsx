@@ -182,8 +182,15 @@ test('the dashboard seeds the app defaults on a first visit and saves them', asy
 			seenDefaults: ['totalBookings', 'totalEois', 'salesPerformance', 'customerAcquisition'],
 		}),
 	);
-	// The library lists every saved widget.
-	const lib = [...document.body.querySelectorAll('button')].find(b =>
+	// The library lists every saved widget (Library is in the bar's More menu, LZT-2982).
+	act(() =>
+		(
+			document.body.querySelector(
+				'._rpBarActions button[aria-haspopup="menu"]',
+			) as HTMLButtonElement
+		).click(),
+	);
+	const lib = [...document.body.querySelectorAll('[role="menuitem"]')].find(b =>
 		b.textContent?.includes('Library'),
 	) as HTMLButtonElement;
 	act(() => lib.click());
