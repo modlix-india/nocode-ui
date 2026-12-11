@@ -276,6 +276,8 @@ export const defaultEditorTranslations = {
 	'image.layoutCenter': 'Center',
 	'image.layoutRight': 'Align right',
 	'image.layoutFull': 'Full width',
+	'image.sideBySide': 'Side by side',
+	'image.stack': 'Stack',
 	'image.uploading': 'Uploading…',
 
 	// ---- Table — content templates ----
