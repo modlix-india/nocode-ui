@@ -27,6 +27,8 @@ export interface ReportTransport {
 	deleteDoc?(name: string): Promise<void>;
 	/** Downloads a file the platform made (an exported PDF) with the user's token. */
 	fetchFile?(url: string): Promise<Blob>;
+	/** POSTs a body to a platform path that answers a file (an Excel export) with the user's token. */
+	postFile?(path: string, body: any): Promise<Blob>;
 }
 
 export class ReportCallError extends Error {
@@ -132,6 +134,17 @@ export const serverTransport: ReportTransport = {
 			throw httpError(e, 'The file could not be downloaded');
 		}
 	},
+	async postFile(path, body) {
+		try {
+			const r = await axios.post(path.replace(/^\//, ''), body, {
+				headers: authHeaders(),
+				responseType: 'blob',
+			});
+			return r.data as Blob;
+		} catch (e: any) {
+			throw httpError(e, 'The file could not be made');
+		}
+	},
 };
 
 let fixtureTransport: Promise<ReportTransport> | undefined;
@@ -185,7 +198,8 @@ export async function runQuickOptions(
 	transport: ReportTransport,
 	fn: string,
 	field: string,
-	spec: ReportSpec,
+	/** The values spec; none for a quick filter whose choices only the function knows. */
+	spec: ReportSpec | undefined,
 	picks: Record<string, any[]>,
 ): Promise<QuickOptionsAnswer> {
 	const data = await withTimeout(transport.call(fn, { field, spec, picks }), REPORT_TIMEOUT_MS);
