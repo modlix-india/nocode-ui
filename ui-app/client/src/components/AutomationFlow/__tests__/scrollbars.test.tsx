@@ -1,26 +1,39 @@
 /**
- * The flow's and the side panel's scroll bars show only on hover (LZT-2938, the tester's
- * 10 Dec ask), the way the deal filter rail does (LZT-2909): thin, transparent until hovered.
+ * LZT-2938 (11 Dec, tester): no scroll bars on the flow, the side panel or inside a card, and one
+ * fixed height per card kind in the builder views; the chat's compact flow keeps natural heights.
  */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import AutomationFlowStyle from '../AutomationFlowStyle';
 
 const css = renderToStaticMarkup(<AutomationFlowStyle theme={new Map()} />);
+const P = '.comp.compAutomationFlow';
 
-describe('scroll bars of the flow and the panel', () => {
-	it('are thin and transparent until the pointer is over them', () => {
+describe('scroll bars', () => {
+	it('are hidden on the flow, the panel and inside cards', () => {
 		expect(css).toContain(
-			'._afFlow, .comp.compAutomationFlow ._afPanel { scrollbar-width: thin; scrollbar-color: transparent transparent; }',
+			`${P} ._afFlow, ${P} ._afPanel, ${P} ._afCardMain { scrollbar-width: none; }`,
 		);
-		expect(css).toMatch(/_afPanel:hover \{ scrollbar-color: var\(--_afRail\) transparent; \}/);
-		expect(css).not.toMatch(/focus-within/);
-		expect(css).toMatch(/_afFlow:hover::-webkit-scrollbar-thumb/);
+		expect(css).toMatch(/_afCardMain::-webkit-scrollbar \{ display: none; \}/);
+		expect(css).not.toMatch(/_afFlow:hover/);
 	});
 	it('keep the flow and the panel scrollable', () => {
 		expect(css).toMatch(
 			/_afRoot\._fit \._afFlow \{ max-height: var\(--_afFitH\); overflow: auto;/,
 		);
 		expect(css).toMatch(/overflow-y: auto;/);
+	});
+});
+
+describe('card heights', () => {
+	it('are fixed per kind outside the compact flow, and a long text scrolls inside the card', () => {
+		expect(css).toContain(
+			`${P} ._afRoot:not(._compact) ._afCard { height: var(--_afCardHeight); }`,
+		);
+		expect(css).toMatch(/_afCard\._wait, .* \{ height: var\(--_afShortCardHeight\); \}/s);
+		expect(css).toContain(
+			`${P} ._afRoot:not(._compact) ._afCardMain { align-self: stretch; overflow-y: auto; overscroll-behavior: contain; }`,
+		);
+		expect(css).toContain('--_afCardHeight: 104px;');
 	});
 });

@@ -48,6 +48,9 @@ ${PREFIX} {
 	/* LZT-2938: every card is one width, so a DO or IF card never narrows as steps are added;
 	   a branch that needs more room makes the flow scroll sideways instead of squeezing cards. */
 	--_afCardWidth: 340px;
+	/* LZT-2938 (11 Dec): one height per card kind; WAIT, END and GO BACK are one line. */
+	--_afCardHeight: 104px;
+	--_afShortCardHeight: 48px;
 	--_afRailX: 11px;
 	--_afIndent: 30px;
 
@@ -74,14 +77,18 @@ ${PREFIX} ._afFlow { flex: 1; min-width: 0; overflow-x: auto; padding: 4px 2px 8
    (FlowView sets --_afFitH), so the page keeps its buttons in view. */
 ${PREFIX} ._afRoot._fit ._afFlow { max-height: var(--_afFitH); overflow: auto; overscroll-behavior: contain; }
 ${PREFIX} ._afRoot._fit ._afPanel { max-height: var(--_afFitH); }
-/* LZT-2938 (10 Dec, tester): the flow's and the panel's scroll bars show only while the pointer is
-   over them; scrolling by wheel, touch and keyboard works the same. */
-${PREFIX} ._afFlow, ${PREFIX} ._afPanel { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-${PREFIX} ._afFlow:hover, ${PREFIX} ._afPanel:hover { scrollbar-color: var(--_afRail) transparent; }
-${PREFIX} ._afFlow::-webkit-scrollbar, ${PREFIX} ._afPanel::-webkit-scrollbar { width: 6px; height: 6px; }
-${PREFIX} ._afFlow::-webkit-scrollbar-track, ${PREFIX} ._afPanel::-webkit-scrollbar-track { background: transparent; }
-${PREFIX} ._afFlow::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
-${PREFIX} ._afFlow:hover::-webkit-scrollbar-thumb, ${PREFIX} ._afPanel:hover::-webkit-scrollbar-thumb { background: var(--_afRail); }
+/* LZT-2938 (11 Dec, tester): no scroll bars on the flow, the panel or inside a card; scrolling
+   by wheel, trackpad, touch and keyboard works the same. */
+${PREFIX} ._afFlow, ${PREFIX} ._afPanel, ${PREFIX} ._afCardMain { scrollbar-width: none; }
+${PREFIX} ._afFlow::-webkit-scrollbar, ${PREFIX} ._afPanel::-webkit-scrollbar,
+${PREFIX} ._afCardMain::-webkit-scrollbar { display: none; }
+/* LZT-2938: one fixed height per card kind in the builder views, so a card never grows or shrinks
+   as text or steps change; a longer text scrolls inside the card. The chat's compact flow keeps
+   its natural height. */
+${PREFIX} ._afRoot:not(._compact) ._afCard { height: var(--_afCardHeight); }
+${PREFIX} ._afRoot:not(._compact) ._afCard._wait, ${PREFIX} ._afRoot:not(._compact) ._afCard._end,
+${PREFIX} ._afRoot:not(._compact) ._afCard._goto { height: var(--_afShortCardHeight); }
+${PREFIX} ._afRoot:not(._compact) ._afCardMain { align-self: stretch; overflow-y: auto; overscroll-behavior: contain; }
 ${PREFIX}._afFloat { position: fixed; z-index: 1000; width: auto; container-type: normal; display: block; }
 ${PREFIX}._afFloat ._afAddMenu, ${PREFIX}._afFloat ._afComboList { position: static; top: auto; left: auto; right: auto; }
 ${PREFIX} ._afEmpty { color: var(--_afInkMuted); padding: 12px 0; }
