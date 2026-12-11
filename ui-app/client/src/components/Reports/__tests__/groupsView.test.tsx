@@ -216,8 +216,19 @@ test('LZT-2824: a group page bar is title + actions, then filters + Reset to def
 	// The title and every action (a group's own tools too) on the first row.
 	expect(bar.querySelector('._rpBarHead > ._rpTitle')?.textContent).toBe('Test Group');
 	expect(text('._rpBarHead ._rpBarActions')).toEqual(
-		expect.arrayContaining(['Import file', 'Add widget', 'New group', 'Rename', 'Delete']),
+		expect.arrayContaining(['More', 'New group', 'Rename', 'Delete']),
 	);
+	// Import file and Add widget are in the bar's More menu (LZT-2982).
+	act(() =>
+		(
+			bar.querySelector('._rpBarHead button[aria-haspopup="menu"]') as HTMLButtonElement
+		).click(),
+	);
+	expect(
+		[...document.body.querySelectorAll('[role="menu"] [role="menuitem"]')].map(b =>
+			b.textContent?.trim(),
+		),
+	).toEqual(expect.arrayContaining(['Import file', 'Add widget']));
 	expect(text('._rpBarHead ._rpBarActions')).not.toContain('Reset to defaults');
 	// The filters, with Reset to defaults, on the second row.
 	const filters = bar.querySelector(':scope > ._rpBarFilters')!;
