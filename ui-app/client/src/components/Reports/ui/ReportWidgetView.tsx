@@ -10,6 +10,7 @@ import {
 import {
 	canvasPng,
 	downloadText,
+	exportExcel,
 	exportFileName,
 	exportPdf,
 	pdfDocument,
@@ -558,6 +559,13 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		setPop(undefined);
 		if (out) downloadText(toCsv(out), exportFileName(title, 'csv'), 'text/csv;charset=utf-8');
 	};
+	// The same rows as the CSV, made into an .xlsx by the platform (api/core/spreadsheet).
+	const exportWidgetExcel = async () => {
+		setPop(undefined);
+		if (!transport || !out) return;
+		setNotice('Making the Excel file');
+		setNotice(await exportExcel(transport, out, exportFileName(title, 'xlsx')));
+	};
 	const exportWidgetPdf = async () => {
 		setPop(undefined);
 		const item = makePdfItem();
@@ -928,6 +936,12 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 										label="Export CSV"
 										disabled={!out}
 										onClick={exportCsv}
+									/>
+									<MenuItem
+										icon="fa-file-excel"
+										label="Export Excel"
+										disabled={!out || !transport?.postFile}
+										onClick={exportWidgetExcel}
 									/>
 									<MenuItem
 										icon="fa-file-pdf"
@@ -1346,6 +1360,12 @@ function Kpi({
 		return o;
 	});
 	const val = (r: Record<string, any>, key: string) => valueOrZero(r, key, z);
+	// LZT-2977: a source may give a measure its own text (`<key>_label`, e.g. "13 h 42 min" for
+	// minutes); the tile shows that text and keeps the number for the change and the tooltip.
+	const text = (r: Record<string, any>, key: string) => {
+		const t = r[`${key}_label`];
+		return typeof t === 'string' && t.trim() !== '' ? t : undefined;
+	};
 	const delta = compareLabel ? kpiDelta(rows[0], main.key) : undefined;
 	return (
 		<div
@@ -1360,7 +1380,7 @@ function Kpi({
 						className="_rpKpiValue"
 						title={formatMeasure(val(r, main.key), main, r, full)}
 					>
-						{formatMeasure(val(r, main.key), main, r, big)}
+						{text(r, main.key) ?? formatMeasure(val(r, main.key), main, r, big)}
 					</div>
 				))}
 				<div className="_rpMuted">{main.label ?? main.key}</div>
@@ -1399,7 +1419,8 @@ function Kpi({
 						{extras.map(m => (
 							<span key={m.key} className="_rpMuted">
 								{m.label ?? m.key}:{' '}
-								{formatMeasure(val(rows[0], m.key), m, rows[0], plain)}
+								{text(rows[0], m.key) ??
+									formatMeasure(val(rows[0], m.key), m, rows[0], plain)}
 							</span>
 						))}
 					</div>
