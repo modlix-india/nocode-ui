@@ -20,6 +20,7 @@ import {
 import { Chart } from 'react-chartjs-2';
 import { useChartPlugins } from '../../Chart/chartjs/lazyPlugins';
 import { chartLookPlugin } from '../../Chart/chartjs/chartLook';
+import { reportFunnelPlugin } from '../reportFunnelPlugin';
 import { ReportChartConfig } from '../reportChartConfig';
 
 /**
@@ -46,6 +47,8 @@ ChartJS.register(
 	Filler,
 	// Draws nothing unless the config carries `plugins.chartLook` (the theme's report chart look).
 	chartLookPlugin,
+	// Draws nothing unless the config carries `plugins.reportFunnel` (the FUNNEL view, LZT-2976).
+	reportFunnelPlugin,
 );
 
 export interface MarkClick {

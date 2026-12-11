@@ -1,4 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+	dashboardFiltersKey,
+	readDashboardFilters,
+	writeDashboardFilters,
+} from '../dashboardFilterMemory';
 import { startPointerDrag } from '../../../functions/usePointerDrag';
 import {
 	moveInOrder,
@@ -164,7 +169,12 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 	const docState = useDashboardDoc(transport, props.name, catalog);
 	const doc = docState.doc;
 	const [mode, setMode] = useState<'dashboard' | 'library'>(props.mode ?? 'dashboard');
-	const [filters, setFilters] = useState<DashboardFilters>({});
+	// LZT-2976: the filter bar is kept for the tab, so Back from a drill down finds it as left.
+	const filtersKey = dashboardFiltersKey(props.catalogFunction, props.name);
+	const [filters, setFilters] = useState<DashboardFilters>(() =>
+		readDashboardFilters(filtersKey),
+	);
+	useEffect(() => writeDashboardFilters(filtersKey, filters), [filtersKey, filters]);
 	const [editing, setEditing] = useState<
 		{ id?: string; value?: EditorValue; prompt?: string } | undefined
 	>(undefined);

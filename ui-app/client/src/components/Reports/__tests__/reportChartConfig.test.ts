@@ -89,8 +89,8 @@ test('a lying-down chart reads the hovered row along y (LZT-2953)', () => {
 	expect(build(oneDim, { type: 'BAR', y: ['n'], style: { swapAxes: true } } as any).options.interaction.axis).toBe('y');
 });
 
-test('funnel sorts largest first; lollipop adds point markers; combo puts the second measure on a line', () => {
-	expect(build(oneDim, { type: 'FUNNEL', y: ['n'] }).data.labels).toEqual(['B', 'C', 'A']);
+test('funnel keeps the step order; lollipop adds point markers; combo puts the second measure on a line', () => {
+	expect(build(oneDim, { type: 'FUNNEL', y: ['n'] }).data.labels).toEqual(['A', 'B', 'C']);
 	const lol = build(oneDim, { type: 'LOLLIPOP', y: ['n'] });
 	expect(lol.data.datasets.length).toBe(2);
 	expect(lol.data.datasets[1]).toMatchObject({ type: 'line', showLine: false });
@@ -170,8 +170,8 @@ test('labels outside the bars leave room past the longest bar', () => {
 	const out = (type: ReportView['type'], dataLabels?: 'outside' | 'end') =>
 		build(oneDim, { type, y: ['n'], style: dataLabels ? { dataLabels } : {} });
 	expect(out('BAR', 'outside').options.scales.y.grace).toBe('10%');
-	expect(out('FUNNEL', 'outside').options.scales.x.grace).toBe('10%');
-	expect(out('FUNNEL', 'end').options.scales.x.grace).toBeUndefined();
+	expect(out('HBAR', 'outside').options.scales.x.grace).toBe('10%');
+	expect(out('HBAR', 'end').options.scales.x.grace).toBeUndefined();
 	expect(out('BAR').options.scales.y.grace).toBeUndefined();
 });
 
