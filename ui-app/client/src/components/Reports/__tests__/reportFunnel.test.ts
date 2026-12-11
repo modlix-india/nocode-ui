@@ -160,3 +160,136 @@ test('renders on chart.js: tapered sides between steps and a name and value on e
 	expect(texts.some(t => t.includes('90% of previous'))).toBe(true);
 	chart.destroy();
 });
+
+/** LZT-2976 round 2: every level in one funnel, drop levels and their own "% of" from the source. */
+const levels: ReportSuccess = {
+	ok: true,
+	columns: [
+		{ key: 'stage', kind: 'DIMENSION', label: 'Step' },
+		{ key: 'key', kind: 'DIMENSION', label: 'Step key', hidden: true },
+		{ key: 'deals', kind: 'MEASURE', label: 'Deals', format: 'NUMBER' },
+		{ key: 'deals_pct', kind: 'MEASURE', label: '%', hidden: true },
+		{ key: 'deals_pctOf', kind: 'DIMENSION', label: '% of', hidden: true },
+		{ key: 'deals_kind', kind: 'DIMENSION', label: 'Level kind', hidden: true },
+	],
+	rows: [
+		{
+			stage: 'Deals messaged',
+			key: 'MESSAGED',
+			deals: 120,
+			deals_pctOf: '',
+			deals_kind: 'main',
+		},
+		{
+			stage: 'Not delivered by Meta',
+			key: 'NOT_DELIVERED',
+			deals: 5,
+			deals_pct: 4.1,
+			deals_pctOf: 'messaged',
+			deals_kind: 'drop',
+		},
+		{
+			stage: 'Invalid numbers',
+			key: 'INVALID',
+			deals: 51,
+			deals_pct: 42.5,
+			deals_pctOf: 'messaged',
+			deals_kind: 'drop',
+		},
+		{
+			stage: 'Deals delivered',
+			key: 'DELIVERED',
+			deals: 61,
+			deals_pct: 50.8,
+			deals_pctOf: 'messaged',
+			deals_kind: 'main',
+		},
+		{
+			stage: 'Deals not read',
+			key: 'NOT_READ',
+			deals: 18,
+			deals_pct: 15,
+			deals_pctOf: 'messaged',
+			deals_kind: 'drop',
+		},
+		{
+			stage: 'Deals read',
+			key: 'READ',
+			deals: 43,
+			deals_pct: 70.4,
+			deals_pctOf: 'delivered',
+			deals_kind: 'main',
+		},
+		{
+			stage: 'Deals replied',
+			key: 'REPLIED',
+			deals: 16,
+			deals_pct: 37.2,
+			deals_pctOf: 'read',
+			deals_kind: 'main',
+		},
+		{
+			stage: 'STOP',
+			key: 'REPLY:STOP',
+			deals: 6,
+			deals_pct: 37.5,
+			deals_pctOf: 'replied',
+			deals_kind: 'reply',
+		},
+		{
+			stage: 'Other replies',
+			key: 'REPLY_OTHER',
+			deals: 9,
+			deals_pct: 56.2,
+			deals_pctOf: 'replied',
+			deals_kind: 'reply',
+		},
+	],
+};
+
+test('levels keep the source order, may widen again, and carry the share the source gives', () => {
+	const c = buildChartConfig(levels, view, theme, { locale: 'en-US' });
+	expect(c.data.labels).toEqual(levels.rows.map(r => r.stage));
+	const widths = (c.data.datasets[0].data as number[][]).map(([a, b]) => b - a);
+	expect(widths).toEqual([120, 5, 51, 61, 18, 43, 16, 6, 9]);
+	const st = c.options.plugins.reportFunnel.steps;
+	expect(st[0].pct).toBeUndefined();
+	expect(stepDetail(st[2])).toBe('51 · 42.5% of messaged');
+	expect(stepDetail(st[5])).toBe('43 · 70.4% of delivered');
+	expect(stepDetail(st[7])).toBe('6 · 37.5% of replied');
+	expect(c.options.plugins.tooltip.callbacks.label({ dataIndex: 1 })).toBe(
+		'Deals: 5 (4.1% of messaged)',
+	);
+	// every level opens its own row (its key goes into the link)
+	expect(c.data.datasets[0]._rows.map((r: any) => r.key)).toContain('REPLY:STOP');
+});
+
+test('drop levels are hatched in the muted colour; the main path keeps the palette', () => {
+	const c = buildChartConfig(levels, view, theme, { locale: 'en-US' });
+	const st = c.options.plugins.reportFunnel.steps;
+	expect(st.map((s: any) => !!s.drop)).toEqual([
+		false,
+		true,
+		true,
+		false,
+		true,
+		false,
+		false,
+		false,
+		false,
+	]);
+	const ds = c.data.datasets[0];
+	expect(ds.borderColor[1]).toBe(theme.muted);
+	expect(ds.backgroundColor[1]).toBe('rgba(90, 90, 90, 0.22)');
+	expect(ds.borderWidth).toEqual([0, 1.5, 1.5, 0, 1.5, 0, 0, 0, 0]);
+	for (const i of [0, 3, 5, 6, 7, 8]) expect(theme.palette).toContain(ds.backgroundColor[i]);
+	// hatching is drawn: diagonal strokes inside the drop levels
+	const { canvas, calls } = stubCanvas();
+	const chart = new Chart(canvas, {
+		type: c.type,
+		data: c.data,
+		options: { ...c.options, responsive: false, animation: false },
+	} as any);
+	expect(calls.filter(x => x.op === 'moveTo').length).toBeGreaterThan(8);
+	chart.destroy();
+});

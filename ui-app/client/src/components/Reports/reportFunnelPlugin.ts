@@ -13,6 +13,10 @@ export interface FunnelStep {
 	name: string;
 	value: string;
 	pct?: number;
+	/** What the share is of ("messaged" reads "51% of messaged"); none: of the step before. */
+	pctOf?: string;
+	/** A drop off level: drawn hatched. */
+	drop?: boolean;
 }
 
 export interface FunnelOptions {
@@ -91,7 +95,8 @@ export function readableOn(fill: string, text: string, surface: string): string 
 
 /** The second line of a step: its value, then the share of the step before when there is one. */
 export function stepDetail(step: FunnelStep): string {
-	return step.pct === undefined ? step.value : `${step.value} · ${step.pct}% of previous`;
+	if (step.pct === undefined) return step.value;
+	return `${step.value} · ${step.pct}% of ${step.pctOf || 'previous'}`;
 }
 
 export const reportFunnelPlugin: Plugin = {
@@ -119,10 +124,31 @@ export const reportFunnelPlugin: Plugin = {
 	},
 	afterDatasetsDraw(chart: ChartJS) {
 		const o = optionsOf(chart);
-		if (!o || o.labels === false) return;
+		if (!o) return;
 		const bs = boxes(chart);
 		const area = chart.chartArea;
 		const ctx = chart.ctx;
+		// Drop off levels: diagonal lines over the faint fill, clipped to the level.
+		ctx.save();
+		bs.forEach((b, i) => {
+			if (!o.steps[i]?.drop || b.right - b.left < 1) return;
+			ctx.save();
+			ctx.beginPath();
+			ctx.rect(b.left, b.top, b.right - b.left, b.bottom - b.top);
+			ctx.clip();
+			ctx.beginPath();
+			const h = b.bottom - b.top;
+			for (let x = b.left - h; x < b.right; x += 8) {
+				ctx.moveTo(x, b.bottom);
+				ctx.lineTo(x + h, b.top);
+			}
+			ctx.strokeStyle = withAlpha(o.colors[i] ?? o.muted ?? o.text, 0.6);
+			ctx.lineWidth = 1;
+			ctx.stroke();
+			ctx.restore();
+		});
+		ctx.restore();
+		if (o.labels === false) return;
 		const size = o.compact ? 11 : 12;
 		const family = o.font || 'sans-serif';
 		ctx.save();
@@ -147,7 +173,7 @@ export const reportFunnelPlugin: Plugin = {
 			if (width + 16 <= b.right - b.left) {
 				ctx.textAlign = 'center';
 				x = (b.left + b.right) / 2;
-				color = readableOn(o.colors[i] ?? o.surface, o.text, o.surface);
+				color = st.drop ? o.text : readableOn(o.colors[i] ?? o.surface, o.text, o.surface);
 			} else if (b.right - b.left >= 1 && b.right + 8 + width <= area.right) {
 				ctx.textAlign = 'left';
 				x = b.right + 8;

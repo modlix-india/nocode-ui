@@ -934,13 +934,31 @@ function funnelConfig(
 	const values = rows.map(r => Math.max(0, num(r[m.key]) ?? 0));
 	const max = Math.max(0, ...values);
 	const half = max > 0 ? max / 2 : 1;
-	const colors = rows.map((r, i) => colorFor(theme, style, String(r[x!.key]), i, rows.length));
+	// LZT-2976 round 2: a source can say per level what its share is of (`<measure>_pct` with
+	// `<measure>_pctOf`, e.g. 51 % of "messaged") and which levels are drop offs
+	// (`<measure>_kind` = drop): those are drawn hatched in the theme's muted colour.
+	const cols = new Set(out.columns.map(c => c.key));
+	const pctKey = cols.has(`${m.key}_pct`) ? `${m.key}_pct` : undefined;
+	const ofKey = `${m.key}_pctOf`;
+	const kinds = rows.map(r => String(r[`${m.key}_kind`] ?? ''));
+	const drop = kinds.map(k => k === 'drop');
+	const shown = drop.filter(d => !d).length;
+	let pos = 0;
+	const colors = rows.map((r, i) =>
+		drop[i] ? theme.muted : colorFor(theme, style, String(r[x!.key]), pos++, shown),
+	);
 	const labels = rows.map(r => labelOf(r, x!.key));
-	const steps = rows.map((r, i) => ({
-		name: labels[i],
-		value: fmt(m, r[m.key], r),
-		pct: pctOfPrevious(values, i),
-	}));
+	const steps = rows.map((r, i) => {
+		const share = pctKey ? toNumber(r[pctKey]) : undefined;
+		const of = pctKey ? String(r[ofKey] ?? '').trim() : '';
+		return {
+			name: labels[i],
+			value: fmt(m, r[m.key], r),
+			pct: pctKey ? (of ? share : undefined) : pctOfPrevious(values, i),
+			...(of ? { pctOf: of } : {}),
+			...(drop[i] ? { drop: true } : {}),
+		};
+	});
 	const options = baseOptions(theme, false, compact);
 	options.indexAxis = 'y';
 	options.interaction = { mode: 'index', intersect: false, axis: 'y' };
@@ -952,7 +970,8 @@ function funnelConfig(
 			label: (ctx: any) => {
 				const st = steps[ctx.dataIndex];
 				if (!st) return '';
-				const pct = st.pct === undefined ? '' : ` (${st.pct}% of the step before)`;
+				const pct =
+					st.pct === undefined ? '' : ` (${st.pct}% of ${st.pctOf || 'the step before'})`;
 				return `${m.label ?? m.key}: ${st.value}${pct}`;
 			},
 		},
@@ -979,9 +998,9 @@ function funnelConfig(
 				{
 					label: m.label ?? m.key,
 					data: values.map(v => [-v / 2, v / 2]),
-					backgroundColor: colors,
+					backgroundColor: colors.map((c, i) => (drop[i] ? withAlpha(c, 0.22) : c)),
 					borderColor: colors,
-					borderWidth: 0,
+					borderWidth: drop.map(d => (d ? 1.5 : 0)),
 					borderRadius: compact ? 2 : 4,
 					borderSkipped: false,
 					barPercentage: 0.7,
