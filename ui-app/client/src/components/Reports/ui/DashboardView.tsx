@@ -104,6 +104,11 @@ export interface DashboardViewProps {
 	editable?: boolean;
 	mode?: 'dashboard' | 'library';
 	showFilters?: boolean;
+	/**
+	 * The bar's Export PDF and Export file (whole dashboard). Default on; off hides only those two,
+	 * each widget's own menu (Export CSV, Excel, PDF) stays (LZT-2977).
+	 */
+	showExports?: boolean;
 	title?: string;
 	/** ReportLibrary: library only, no switch to the grid. */
 	lockMode?: boolean;
@@ -639,7 +644,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 
 	// The bar's buttons, kept together so they wrap as one block (LZT-2824); a group page's
 	// tools (New group, Rename, Delete) join them as plain buttons.
-	const exportable = mode === 'dashboard' && ordered.length > 0;
+	const exportable = mode === 'dashboard' && ordered.length > 0 && props.showExports !== false;
 	const barActions =
 		exportable || editable || props.barTools ? (
 			<div className="_rpBarActions">

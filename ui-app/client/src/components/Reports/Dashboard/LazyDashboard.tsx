@@ -48,6 +48,7 @@ export default function LazyDashboard(props: Readonly<ComponentProps>) {
 				editable={!!properties.editable}
 				mode={properties.mode === 'library' ? 'library' : 'dashboard'}
 				showFilters={properties.showFilters !== false}
+				showExports={properties.showExports !== false}
 				title={properties.title}
 			/>
 		</div>
