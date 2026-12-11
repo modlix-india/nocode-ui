@@ -82,12 +82,12 @@ ${PREFIX} ._afRoot._fit ._afPanel { max-height: var(--_afFitH); }
 ${PREFIX} ._afFlow, ${PREFIX} ._afPanel, ${PREFIX} ._afCardMain { scrollbar-width: none; }
 ${PREFIX} ._afFlow::-webkit-scrollbar, ${PREFIX} ._afPanel::-webkit-scrollbar,
 ${PREFIX} ._afCardMain::-webkit-scrollbar { display: none; }
-/* LZT-2938: one fixed height per card kind in the builder views, so a card never grows or shrinks
-   as text or steps change; a longer text scrolls inside the card. The chat's compact flow keeps
-   its natural height. */
-${PREFIX} ._afRoot:not(._compact) ._afCard { height: var(--_afCardHeight); }
+/* LZT-2938 (11 Dec, tester): a card keeps its natural height up to one maximum per card kind in
+   the builder views; only a text longer than that scrolls inside the card. The chat's compact
+   flow keeps its natural height. */
+${PREFIX} ._afRoot:not(._compact) ._afCard { max-height: var(--_afCardHeight); }
 ${PREFIX} ._afRoot:not(._compact) ._afCard._wait, ${PREFIX} ._afRoot:not(._compact) ._afCard._end,
-${PREFIX} ._afRoot:not(._compact) ._afCard._goto { height: var(--_afShortCardHeight); }
+${PREFIX} ._afRoot:not(._compact) ._afCard._goto { max-height: var(--_afShortCardHeight); }
 ${PREFIX} ._afRoot:not(._compact) ._afCardMain { align-self: stretch; overflow-y: auto; overscroll-behavior: contain; }
 ${PREFIX}._afFloat { position: fixed; z-index: 1000; width: auto; container-type: normal; display: block; }
 ${PREFIX}._afFloat ._afAddMenu, ${PREFIX}._afFloat ._afComboList { position: static; top: auto; left: auto; right: auto; }
