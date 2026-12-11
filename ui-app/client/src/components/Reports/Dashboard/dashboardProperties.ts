@@ -105,6 +105,15 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		defaultValue: true,
 	},
 	{
+		name: 'showExports',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Show Export Buttons',
+		description:
+			"Export PDF and Export file for the whole dashboard in the bar. Off hides them; each widget's own menu keeps its exports.",
+		group: ComponentPropertyGroup.BASIC,
+		defaultValue: true,
+	},
+	{
 		name: 'catalogFunction',
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'Catalog Function',
