@@ -48,9 +48,10 @@ ${PREFIX} {
 	/* LZT-2938: every card is one width, so a DO or IF card never narrows as steps are added;
 	   a branch that needs more room makes the flow scroll sideways instead of squeezing cards. */
 	--_afCardWidth: 340px;
-	/* LZT-2938 (11 Dec): one height per card kind; WAIT, END and GO BACK are one line. */
-	--_afCardHeight: 104px;
-	--_afShortCardHeight: 48px;
+	/* LZT-2938 (11 Dec): the most height of a card per kind; LZT-2981 (11 Dec): 200px for every
+	   kind, so a step with a chip or a long template name shows in full before it scrolls. */
+	--_afCardHeight: 200px;
+	--_afShortCardHeight: 200px;
 	--_afRailX: 11px;
 	--_afIndent: 30px;
 

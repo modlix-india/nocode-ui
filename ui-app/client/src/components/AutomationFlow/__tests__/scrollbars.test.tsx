@@ -35,7 +35,8 @@ describe('card heights', () => {
 		expect(css).toContain(
 			`${P} ._afRoot:not(._compact) ._afCardMain { align-self: stretch; overflow-y: auto; overscroll-behavior: contain; }`,
 		);
-		expect(css).toContain('--_afCardHeight: 104px;');
+		expect(css).toContain('--_afCardHeight: 200px;');
+		expect(css).toContain('--_afShortCardHeight: 200px;');
 		expect(css).not.toMatch(/_afCard \{ height: var\(--_afCardHeight\)/);
 	});
 });
