@@ -95,6 +95,24 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		defaultValue: true,
 		group: ComponentPropertyGroup.ADVANCED,
 	},
+	{
+		name: 'closeOnEscape',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Close Popover on Escape',
+		description:
+			'Close the open Popover when Escape is pressed, and put the focus back on its trigger. Off by default.',
+		defaultValue: false,
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'focusOnOpen',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Focus the panel on open',
+		description:
+			'Move the focus to the first control in the panel when it opens, so a keyboard user can reach it. Off by default.',
+		defaultValue: false,
+		group: ComponentPropertyGroup.ADVANCED,
+	},
 	COMMON_COMPONENT_PROPERTIES.showInDesign,
 	COMMON_COMPONENT_PROPERTIES.visibility,
 ];
