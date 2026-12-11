@@ -31,9 +31,11 @@ import {
 	Scissors,
 	Plus,
 	TableOfContents,
+	Table as TableIcon,
 	Type as TypeIcon,
 } from 'lucide-react';
 import { BlockType } from '../core/types';
+import { isTextType } from '../core/turn-into-table';
 import type { ListLevelStyle } from '../core/types';
 import { useEditorHostCallbacks } from '../blocks/EditorDocContext';
 import {
@@ -266,6 +268,8 @@ const TURN_INTO_OPTIONS: TurnIntoOption[] = [
 	{ type: 'codeBlock', labelKey: 'blockMenu.turnInto.code', icon: <Code size={15} /> },
 	{ type: 'quote', labelKey: 'blockMenu.turnInto.quote', icon: <Quote size={15} /> },
 	{ type: 'callout', labelKey: 'blockMenu.turnInto.callout', icon: <Lightbulb size={15} /> },
+	// LZ-868: the block's text (or the selected blocks' text) becomes the cells, a row per line.
+	{ type: 'table', labelKey: 'block.table.label', icon: <TableIcon size={15} /> },
 ];
 
 const styles = {
@@ -1554,7 +1558,9 @@ export function BlockMenu({
 									{TURN_INTO_OPTIONS.filter(
 										option =>
 											option.type !== blockType &&
-											(!allowedTypes || allowedTypes.includes(option.type)),
+											(!allowedTypes || allowedTypes.includes(option.type)) &&
+											// LZ-868: only words become a table; a picture or divider would be lost.
+											(option.type !== 'table' || isTextType(blockType)),
 									).map(option => (
 										<div
 											key={option.type}
