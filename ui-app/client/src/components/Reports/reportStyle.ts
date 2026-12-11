@@ -205,7 +205,8 @@ export function reportCss(prefix: string): string {
 	${P} ._rpPop._rpPopFixed { position: fixed; z-index: 10002; }
 	${P} ._rpDrawer:focus, ${P} ._rpModal:focus { outline: none; }
 	${P} ._rpMenuItem { display: flex; width: 100%; align-items: center; gap: 8px; padding: 7px 10px; border: none; background: transparent; border-radius: 6px; cursor: pointer; text-align: left; }
-	${P} ._rpMenuItem:hover:not(:disabled), ${P} ._rpMenuItem._on { background: var(--rp-soft); }
+	${P} ._rpMenuItem:hover:not(:disabled), ${P} ._rpMenuItem._on, ${P} ._rpMenuItem:focus-visible { background: var(--rp-soft); }
+	${P} ._rpMenuItem:focus-visible { outline: 2px solid var(--rp-accent); outline-offset: -2px; }
 	${P} ._rpMenuItem:disabled { opacity: 0.45; cursor: default; }
 	${P} ._rpMenuItem small { margin-left: auto; color: var(--rp-muted); }
 	${P} ._rpMenuItem._rpNoData { color: var(--rp-muted); }
@@ -260,6 +261,8 @@ export function reportCss(prefix: string): string {
 	${P} ._rpBarActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 	${P} ._rpBarActions > ._rpGroupTools { display: contents; }
 	${P} ._rpBarFilters ._rpBtn, ${P} ._rpBarActions ._rpBtn { min-height: 32px; }
+	${P} ._rpBarActions > ._rpMoreWrap { display: inline-flex; }
+	${P} ._rpBarActions ._rpBtn._on { background: var(--rp-soft); }
 	${P} ._rpBarHead > ._rpPageTitle { display: flex; align-items: center; min-height: 32px; }
 	${P} ._rpBar:not(._rpBarStack) > ._rpPageTitle { align-self: flex-end; display: flex; align-items: center; min-height: 32px; }
 	${P} ._rpPickList { max-height: 260px; overflow: auto; display: flex; flex-direction: column; }
