@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { startPointerDrag } from '../../../functions/usePointerDrag';
 import {
 	moveInOrder,
@@ -171,6 +171,30 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 	const [dataMenu, setDataMenu] = useState(false);
 	const dataBtn = useRef<HTMLButtonElement>(null);
 	const dataMenuRef = useDismiss(dataMenu, () => setDataMenu(false));
+	// The bar's More menu (LZT-2982): the button's wrapper and the popover count as inside.
+	const [moreMenu, setMoreMenu] = useState(false);
+	const [moreAlign, setMoreAlign] = useState<'left' | 'right'>('right');
+	const moreBtn = useRef<HTMLButtonElement>(null);
+	const morePopRef = useRef<HTMLDivElement>(null);
+	const moreWrapRef = useDismiss(moreMenu, () => setMoreMenu(false), morePopRef);
+	const moreWasOpen = useRef(false);
+	useEffect(() => {
+		if (moreMenu) {
+			moreWasOpen.current = true;
+			// After the popover is placed (it is hidden until then and cannot take focus).
+			const t = setTimeout(() =>
+				morePopRef.current
+					?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')
+					?.focus(),
+			);
+			return () => clearTimeout(t);
+		}
+		if (!moreWasOpen.current) return;
+		moreWasOpen.current = false;
+		// Closed by Escape (or its focused item went away): focus goes back to the button.
+		const active = typeof document !== 'undefined' ? document.activeElement : null;
+		if (!active || active === document.body) moreBtn.current?.focus();
+	}, [moreMenu]);
 	const openNew = (prompt?: string) =>
 		props.onOpenBuilder ? props.onOpenBuilder({ prompt }) : setEditing({ prompt });
 	const openEdit = (id: string, value: EditorValue) =>
@@ -642,65 +666,139 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 			);
 	};
 
-	// The bar's buttons, kept together so they wrap as one block (LZT-2824); a group page's
-	// tools (New group, Rename, Delete) join them as plain buttons.
+	// The bar's actions, kept together so they wrap as one block (LZT-2824). Export PDF, Export
+	// file, Import file, Add widget and Library sit in one More menu so they do not crowd the
+	// filter row (LZT-2982); items that do not apply are left out, and with none the button goes.
+	// A group page's tools (New group, Rename, Delete) stay plain buttons beside it.
 	const exportable = mode === 'dashboard' && ordered.length > 0 && props.showExports !== false;
+	const moreItems: Array<{
+		icon: string;
+		label: string;
+		run: () => void;
+		disabled?: boolean;
+	}> = [];
+	if (exportable)
+		moreItems.push(
+			{
+				icon: busy ? 'fa-spinner fa-spin' : 'fa-file-pdf',
+				label: 'Export PDF',
+				run: () => void exportDashboardPdf(),
+				disabled: busy || !pdfFunction,
+			},
+			{ icon: 'fa-file-export', label: 'Export file', run: exportDashboardFile },
+		);
+	if (editable) {
+		moreItems.push(
+			{ icon: 'fa-file-import', label: 'Import file', run: () => fileRef.current?.click() },
+			{ icon: 'fa-plus', label: 'Add widget', run: () => openNew() },
+		);
+		// In the library its own bar has a visible Dashboard button to come back.
+		if (!props.lockMode)
+			moreItems.push({
+				icon: mode === 'dashboard' ? 'fa-book' : 'fa-table-cells-large',
+				label: mode === 'dashboard' ? 'Library' : 'Dashboard',
+				run: () => setMode(m => (m === 'dashboard' ? 'library' : 'dashboard')),
+			});
+	}
+	const toggleMore = () => {
+		if (!moreMenu) {
+			// Open to the left of the button only when there is no room to its left.
+			const r = moreBtn.current?.getBoundingClientRect();
+			setMoreAlign(r && r.right > 0 && r.right < 220 ? 'left' : 'right');
+		}
+		setMoreMenu(v => !v);
+	};
+	const pickMore = (run: () => void) => {
+		setMoreMenu(false);
+		// Focus goes back to the button first, so a dialog the pick opens returns it there.
+		moreBtn.current?.focus();
+		run();
+	};
+	const moreKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+		const items = [
+			...(morePopRef.current?.querySelectorAll<HTMLElement>(
+				'[role="menuitem"]:not(:disabled)',
+			) ?? []),
+		];
+		if (!items.length) return;
+		const at = items.indexOf(document.activeElement as HTMLElement);
+		let next: number | undefined;
+		if (e.key === 'ArrowDown') next = at < 0 ? 0 : (at + 1) % items.length;
+		else if (e.key === 'ArrowUp') next = at <= 0 ? items.length - 1 : at - 1;
+		else if (e.key === 'Home') next = 0;
+		else if (e.key === 'End') next = items.length - 1;
+		else if (e.key === 'Tab') {
+			e.preventDefault();
+			setMoreMenu(false);
+			moreBtn.current?.focus();
+			return;
+		}
+		if (next === undefined) return;
+		e.preventDefault();
+		items[next].focus();
+	};
 	const barActions =
-		exportable || editable || props.barTools ? (
+		moreItems.length || props.barTools ? (
 			<div className="_rpBarActions">
-				{exportable ? (
-					<>
-						<button
-							type="button"
-							className="_rpBtn"
-							disabled={busy || !pdfFunction}
-							onClick={exportDashboardPdf}
-						>
-							<Icon name={busy ? 'fa-spinner fa-spin' : 'fa-file-pdf'} /> Export PDF
-						</button>
-						<button type="button" className="_rpBtn" onClick={exportDashboardFile}>
-							<Icon name="fa-file-export" /> Export file
-						</button>
-					</>
-				) : null}
 				{editable ? (
-					<>
-						<input
-							ref={fileRef}
-							type="file"
-							accept=".json,application/json"
-							style={{ display: 'none' }}
-							onChange={e => {
-								const f = e.target.files?.[0];
-								e.target.value = '';
-								void pickFile(f);
-							}}
-						/>
+					<input
+						ref={fileRef}
+						type="file"
+						accept=".json,application/json"
+						style={{ display: 'none' }}
+						onChange={e => {
+							const f = e.target.files?.[0];
+							e.target.value = '';
+							void pickFile(f);
+						}}
+					/>
+				) : null}
+				{moreItems.length ? (
+					<span ref={moreWrapRef} className="_rpMoreWrap">
 						<button
+							ref={moreBtn}
 							type="button"
-							className="_rpBtn"
-							onClick={() => fileRef.current?.click()}
-						>
-							<Icon name="fa-file-import" /> Import file
-						</button>
-						<button type="button" className="_rpBtn" onClick={() => openNew()}>
-							<Icon name="fa-plus" /> Add widget
-						</button>
-						{props.lockMode ? null : (
-							<button
-								type="button"
-								className="_rpBtn"
-								onClick={() =>
-									setMode(m => (m === 'dashboard' ? 'library' : 'dashboard'))
+							className={`_rpBtn${moreMenu ? ' _on' : ''}`}
+							aria-haspopup="menu"
+							aria-expanded={moreMenu}
+							aria-busy={busy || undefined}
+							title="Export, import, add a widget, library"
+							onClick={toggleMore}
+							onKeyDown={e => {
+								if (e.key === 'ArrowDown' && !moreMenu) {
+									e.preventDefault();
+									toggleMore();
 								}
+							}}
+						>
+							<Icon name={busy ? 'fa-spinner fa-spin' : 'fa-ellipsis'} /> More
+						</button>
+						{moreMenu ? (
+							<Pop
+								anchor={moreBtn.current}
+								popRef={morePopRef}
+								align={moreAlign}
+								role="menu"
+								label="More"
 							>
-								<Icon
-									name={mode === 'dashboard' ? 'fa-book' : 'fa-table-cells-large'}
-								/>
-								{mode === 'dashboard' ? 'Library' : 'Dashboard'}
-							</button>
-						)}
-					</>
+								<div role="none" onKeyDown={moreKeys}>
+									{moreItems.map(i => (
+										<button
+											key={i.label}
+											type="button"
+											role="menuitem"
+											className="_rpMenuItem"
+											disabled={i.disabled}
+											onClick={() => pickMore(i.run)}
+										>
+											<Icon name={i.icon} />
+											{i.label}
+										</button>
+									))}
+								</div>
+							</Pop>
+						) : null}
+					</span>
 				) : null}
 				{props.barTools}
 			</div>
