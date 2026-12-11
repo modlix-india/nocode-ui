@@ -146,14 +146,14 @@ export const styleProperties: Array<StylePropertyDefinition> = [
 		'Card Height',
 		'automationFlowCardHeight',
 		'--_afCardHeight',
-		'The one height of a WHEN, DO, IF or side by side card; longer text scrolls inside.',
+		'The most height of a WHEN, DO, IF or side by side card; longer text scrolls inside.',
 	),
 	v(
 		'Flow Geometry',
 		'Short Card Height',
 		'automationFlowShortCardHeight',
 		'--_afShortCardHeight',
-		'The one height of a WAIT, END or GO BACK card.',
+		'The most height of a WAIT, END or GO BACK card.',
 	),
 ];
 

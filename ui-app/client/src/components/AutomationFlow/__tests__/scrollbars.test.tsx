@@ -1,6 +1,7 @@
 /**
  * LZT-2938 (11 Dec, tester): no scroll bars on the flow, the side panel or inside a card, and one
- * fixed height per card kind in the builder views; the chat's compact flow keeps natural heights.
+ * maximum height per card kind in the builder views (a short text keeps its natural height); the
+ * chat's compact flow keeps natural heights.
  */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -26,14 +27,15 @@ describe('scroll bars', () => {
 });
 
 describe('card heights', () => {
-	it('are fixed per kind outside the compact flow, and a long text scrolls inside the card', () => {
+	it('have a maximum per kind outside the compact flow, and only a longer text scrolls inside the card', () => {
 		expect(css).toContain(
-			`${P} ._afRoot:not(._compact) ._afCard { height: var(--_afCardHeight); }`,
+			`${P} ._afRoot:not(._compact) ._afCard { max-height: var(--_afCardHeight); }`,
 		);
-		expect(css).toMatch(/_afCard\._wait, .* \{ height: var\(--_afShortCardHeight\); \}/s);
+		expect(css).toMatch(/_afCard\._wait, .* \{ max-height: var\(--_afShortCardHeight\); \}/s);
 		expect(css).toContain(
 			`${P} ._afRoot:not(._compact) ._afCardMain { align-self: stretch; overflow-y: auto; overscroll-behavior: contain; }`,
 		);
 		expect(css).toContain('--_afCardHeight: 104px;');
+		expect(css).not.toMatch(/_afCard \{ height: var\(--_afCardHeight\)/);
 	});
 });
