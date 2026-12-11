@@ -451,7 +451,8 @@ export function fieldLabel(catalog: ReportCatalog | undefined, field: string): s
 		const f = s.fields?.[field];
 		if (f?.label) return f.label;
 	}
-	return field;
+	const named = catalog?.quickFilterLabels?.[field];
+	return typeof named === 'string' && named.trim() ? named.trim() : field;
 }
 
 /** A stable key for a spec (for the 10 s forced refresh guard and caches). */
