@@ -59,21 +59,6 @@ export const REPORT_VARS: Array<{ n: string; dn: string; dv: string; cp: string 
 	{ n: 'reportNumberFont', dn: 'Big Number Font', dv: '<senaryFont>', cp: '--rp-kpi-font' },
 	{ n: 'reportSmallFont', dn: 'Small Font', dv: '<quaternaryFont>', cp: '--rp-small-font' },
 	{ n: 'reportRadius', dn: 'Card Corner Radius', dv: '8px', cp: '--rp-radius' },
-	// LZT-2976: the stepped funnel's level colours (blue, red, orange, yellow, light blue, teal,
-	// green, a second green), from the theme's own status colours where it has one.
-	{ n: 'reportFunnelColor1', dn: 'Funnel Colour 1', dv: '#3B82F6', cp: '--rp-funnel-1' },
-	{ n: 'reportFunnelColor2', dn: 'Funnel Colour 2', dv: '<errorColor>', cp: '--rp-funnel-2' },
-	{ n: 'reportFunnelColor3', dn: 'Funnel Colour 3', dv: '#F97316', cp: '--rp-funnel-3' },
-	{ n: 'reportFunnelColor4', dn: 'Funnel Colour 4', dv: '#EAB308', cp: '--rp-funnel-4' },
-	{ n: 'reportFunnelColor5', dn: 'Funnel Colour 5', dv: '#38BDF8', cp: '--rp-funnel-5' },
-	{ n: 'reportFunnelColor6', dn: 'Funnel Colour 6', dv: '#14B8A6', cp: '--rp-funnel-6' },
-	{ n: 'reportFunnelColor7', dn: 'Funnel Colour 7', dv: '<successColor>', cp: '--rp-funnel-7' },
-	{
-		n: 'reportFunnelColor8',
-		dn: 'Funnel Colour 8',
-		dv: 'color-mix(in srgb, <successColor> 60%, <fontColorOne>)',
-		cp: '--rp-funnel-8',
-	},
 ];
 
 /**
@@ -173,28 +158,6 @@ export function reportCss(prefix: string): string {
 	${P} ._rpCanvas { position: relative; flex: 1; min-height: 80px; overflow: hidden; }
 	${P} ._rpKpi, ${P} ._rpBullet, ${P} ._rpGauge, ${P} ._rpState { overflow: hidden; }
 	${P} ._rpCanvas canvas { position: absolute; inset: 0; }
-	/* LZT-2976: FUNNEL in the stepped style (ui/SteppedFunnel.tsx): even taper, a tint of each level's colour over the card, the legend beside it (below it when the card is narrow). */
-	${P} ._rpCanvas._rpCanvasHtml { overflow: auto; }
-	${P} ._rpSf { container-type: inline-size; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-start; min-height: 100%; }
-	${P} ._rpSfLevels { --sf-k: 1; flex: 3 1 340px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-	${P} ._rpSfLevel { position: relative; display: block; width: 100%; min-height: 52px; padding: 0; border: none; background: transparent; color: var(--rp-text); font: inherit; cursor: pointer; text-align: left; }
-	${P} ._rpSfLevel:disabled { cursor: default; }
-	${P} ._rpSfShape { position: absolute; inset: 0; border-radius: 10px; background: color-mix(in srgb, var(--sf-c) 30%, var(--rp-surface)); border: 1px solid color-mix(in srgb, var(--sf-c) 55%, var(--rp-surface)); clip-path: polygon(calc(var(--sf-a) * var(--sf-k)) 0, calc(100% - var(--sf-a) * var(--sf-k)) 0, calc(100% - var(--sf-b) * var(--sf-k)) 100%, calc(var(--sf-b) * var(--sf-k)) 100%); transition: filter 0.15s; }
-	${P} ._rpSfFirst ._rpSfShape { background: color-mix(in srgb, var(--sf-c) 55%, var(--rp-surface)); }
-	${P} ._rpSfLevel:not(:disabled):hover ._rpSfShape, ${P} ._rpSfLevel:focus-visible ._rpSfShape { filter: brightness(1.08) saturate(1.15); }
-	${P} ._rpSfBody { position: relative; display: grid; grid-template-columns: minmax(0, 1.6fr) auto minmax(52px, auto); align-items: center; gap: 10px; min-height: 52px; padding: 6px calc(var(--sf-b) * var(--sf-k) + 14px); box-sizing: border-box; }
-	${P} ._rpSfName { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; padding-right: 10px; border-right: 1px solid color-mix(in srgb, var(--rp-text) 20%, transparent); }
-	${P} ._rpSfText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	${P} ._rpSfIcon { color: var(--sf-c); flex: 0 0 auto; width: 18px; text-align: center; }
-	${P} ._rpSfCount { font-weight: 700; font-size: 1.15em; text-align: center; white-space: nowrap; }
-	${P} ._rpSfPct { justify-self: end; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--rp-surface) 65%, transparent); font: var(--rp-small-font); font-weight: 600; white-space: nowrap; }
-	${P} ._rpSfLegend { flex: 2 1 220px; list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 1px solid var(--rp-border); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-	${P} ._rpSfLegend li { display: flex; gap: 10px; align-items: flex-start; }
-	${P} ._rpSfLegend li ._rpSfIcon { padding-top: 2px; }
-	${P} ._rpSfLegend li > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-	${P} ._rpSfLegend ._rpMuted { font: var(--rp-small-font); }
-	/* A narrow card (a phone): a gentler taper and tighter levels, so the names keep their room. */
-	@container (max-width: 520px) { ${P} ._rpSfLevels { --sf-k: 0.35; } ${P} ._rpSfBody { gap: 6px; padding: 6px calc(var(--sf-b) * var(--sf-k) + 8px); font-size: 0.92em; } ${P} ._rpSfName { gap: 6px; padding-right: 6px; } ${P} ._rpSfPct { padding: 2px 6px; } }
 	/* LZT-2824: a number card centres its block but never past its top ("safe"), so a block taller than the tile no longer cuts the top of the number. */
 	${P} ._rpKpi { flex: 1; display: flex; flex-direction: column; justify-content: safe center; min-width: 0; min-height: 0; container: rpkpi / size; }
 	${P} ._rpKpiIn { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
