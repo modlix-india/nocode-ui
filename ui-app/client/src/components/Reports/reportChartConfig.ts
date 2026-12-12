@@ -370,6 +370,8 @@ export function buildChartConfig(
 		};
 	}
 
+	if (t === 'FUNNEL') return funnelConfig(out, axes, style, theme, compact, fmt);
+
 	if (t === 'PIE' || t === 'DOUGHNUT') {
 		const m = ys[0];
 		labels = rows.map(r => labelOf(r, x!.key));
@@ -491,9 +493,7 @@ export function buildChartConfig(
 			},
 		];
 	} else {
-		let rs = rows;
-		if (t === 'FUNNEL')
-			rs = [...rows].sort((a, b) => (num(b[ys[0].key]) ?? 0) - (num(a[ys[0].key]) ?? 0));
+		const rs = rows;
 		labels = rs.map(r => labelOf(r, x!.key));
 		const formats = new Set(ys.map(m => m.format ?? 'NUMBER'));
 		const twoAxes =
@@ -504,13 +504,6 @@ export function buildChartConfig(
 			let shape: any = asLine
 				? lineDataset(type === 'line' ? t : 'LINE', color, style, labels.length)
 				: barDataset(color, compact);
-			if (t === 'FUNNEL' && i === 0)
-				shape = {
-					...shape,
-					backgroundColor: rs.map((r, j) =>
-						colorFor(theme, style, String(r[x!.key]), j, rs.length),
-					),
-				};
 			if (t === 'LOLLIPOP') shape = { ...shape, maxBarThickness: 3, borderRadius: 0 };
 			const onSecond =
 				twoAxes &&
@@ -576,8 +569,8 @@ export function buildChartConfig(
 	}
 
 	const options = baseOptions(theme, radial, compact);
-	// HBAR and FUNNEL lie down by nature; "swap axes" turns any bar or line view over.
-	const natural = t === 'HBAR' || t === 'FUNNEL';
+	// HBAR lies down by nature; "swap axes" turns any bar or line view over.
+	const natural = t === 'HBAR';
 	const swappable = (BAR_FAMILY.has(t) || LINE_FAMILY.has(t)) && t !== 'COMBO';
 	const horizontal = natural !== (swappable && !!style.swapAxes);
 	if (horizontal) {
@@ -912,6 +905,118 @@ function heatmapConfig(
  * passed on every config so a new run (react-chartjs-2 assigns onto the old dataset) lays out
  * the new rows, never the first ones.
  */
+/** The share of the step before, rounded to one decimal; undefined for the first step or after 0. */
+export function pctOfPrevious(values: number[], i: number): number | undefined {
+	if (i <= 0) return undefined;
+	const prev = values[i - 1];
+	if (!prev) return undefined;
+	return Math.round((values[i] * 1000) / prev) / 10;
+}
+
+/**
+ * FUNNEL (LZT-2976): a real funnel. The rows keep their order (the steps as the source or the
+ * spec's sort gives them, never re-sorted by value); each step is a bar centred on the middle
+ * line, as wide as its value, and the plugin `reportFunnel` (reportFunnelPlugin.ts) fills the
+ * tapered sides between one step and the next and writes each step's name, value and share of
+ * the step before on it. A bar opens its row like any other mark (Open, Keep, Exclude).
+ */
+function funnelConfig(
+	out: ReportSuccess,
+	axes: Axes,
+	style: ReportStyle,
+	theme: ChartTheme,
+	compact: boolean,
+	fmt: Fmt,
+): ReportChartConfig {
+	const { x, ys } = axes;
+	const m = ys[0];
+	const rows = out.rows ?? [];
+	const values = rows.map(r => Math.max(0, num(r[m.key]) ?? 0));
+	const max = Math.max(0, ...values);
+	const half = max > 0 ? max / 2 : 1;
+	// LZT-2976 round 2: a source can say per level what its share is of (`<measure>_pct` with
+	// `<measure>_pctOf`, e.g. 51 % of "messaged") and which levels are drop offs
+	// (`<measure>_kind` = drop): those are drawn hatched in the theme's muted colour.
+	const cols = new Set(out.columns.map(c => c.key));
+	const pctKey = cols.has(`${m.key}_pct`) ? `${m.key}_pct` : undefined;
+	const ofKey = `${m.key}_pctOf`;
+	const kinds = rows.map(r => String(r[`${m.key}_kind`] ?? ''));
+	const drop = kinds.map(k => k === 'drop');
+	const shown = drop.filter(d => !d).length;
+	let pos = 0;
+	const colors = rows.map((r, i) =>
+		drop[i] ? theme.muted : colorFor(theme, style, String(r[x!.key]), pos++, shown),
+	);
+	const labels = rows.map(r => labelOf(r, x!.key));
+	const steps = rows.map((r, i) => {
+		const share = pctKey ? toNumber(r[pctKey]) : undefined;
+		const of = pctKey ? String(r[ofKey] ?? '').trim() : '';
+		return {
+			name: labels[i],
+			value: fmt(m, r[m.key], r),
+			pct: pctKey ? (of ? share : undefined) : pctOfPrevious(values, i),
+			...(of ? { pctOf: of } : {}),
+			...(drop[i] ? { drop: true } : {}),
+		};
+	});
+	const options = baseOptions(theme, false, compact);
+	options.indexAxis = 'y';
+	options.interaction = { mode: 'index', intersect: false, axis: 'y' };
+	options.plugins.legend.display = false;
+	options.plugins.datalabels = { display: false };
+	options.plugins.tooltip = {
+		callbacks: {
+			title: (items: any[]) => (items?.[0] ? labels[items[0].dataIndex] : ''),
+			label: (ctx: any) => {
+				const st = steps[ctx.dataIndex];
+				if (!st) return '';
+				const pct =
+					st.pct === undefined ? '' : ` (${st.pct}% of ${st.pctOf || 'the step before'})`;
+				return `${m.label ?? m.key}: ${st.value}${pct}`;
+			},
+		},
+	};
+	options.scales = {
+		x: { type: 'linear', min: -half, max: half, display: false, grid: { display: false } },
+		y: { display: false, grid: { display: false } },
+	};
+	options.plugins.reportFunnel = {
+		steps,
+		colors,
+		text: theme.text,
+		surface: theme.surface,
+		muted: theme.muted,
+		font: theme.font,
+		compact,
+		labels: style.dataLabels !== 'off',
+	};
+	return {
+		type: 'bar',
+		data: {
+			labels,
+			datasets: [
+				{
+					label: m.label ?? m.key,
+					data: values.map(v => [-v / 2, v / 2]),
+					backgroundColor: colors.map((c, i) => (drop[i] ? withAlpha(c, 0.22) : c)),
+					borderColor: colors,
+					borderWidth: drop.map(d => (d ? 1.5 : 0)),
+					borderRadius: compact ? 2 : 4,
+					borderSkipped: false,
+					barPercentage: 0.7,
+					categoryPercentage: 1,
+					_column: m,
+					_rows: rows,
+					_xKeys: rows.map(r => r[x!.key]),
+					_funnel: true,
+				},
+			],
+		},
+		options,
+		needs: { dataLabels: false, annotation: false },
+	};
+}
+
 function treemapConfig(
 	out: ReportSuccess,
 	axes: Axes,
