@@ -23,6 +23,7 @@ import { propertiesDefinition, stylePropertiesDefinition } from './textAreaPrope
 import { styleProperties, styleDefaults, stylePropertiesForTheme } from './textAreaStyleProperties';
 import { findPropertyDefinitions } from '../util/lazyStylePropertyUtil';
 import { makeTempPath } from '../../context/TempStore';
+import TextAssist from '../../commonComponents/TextAssist';
 
 interface mapType {
 	[key: string]: any;
@@ -78,6 +79,16 @@ function TextArea(props: Readonly<ComponentProps>) {
 			editConfirmIcon,
 			editCancelIcon,
 			analyticsLabel,
+			voiceInput,
+			voiceInputUrl,
+			voiceMaxSeconds,
+			voiceLanguage,
+			improveText,
+			improveTextUrl,
+			improveTextKind,
+			microphoneIcon,
+			microphoneActiveIcon,
+			improveTextIcon,
 		} = {},
 		stylePropertiesWithPseudoStates,
 		key,
@@ -295,9 +306,52 @@ function TextArea(props: Readonly<ComponentProps>) {
 			))();
 	};
 
+	// Voice input and Improve text (LZT-2990) put their text in like typing that ends in a blur: the field shows
+	// it and the store gets it at once (the temporary copy for an edit-on-request field, saved only on confirm),
+	// so a Save pressed right after sees it. Neither saves anything by itself.
+	const applyAssistText = (text: string) => {
+		setValue(text);
+		if (!bindingPathPath) return;
+		if (text === '' && removeKeyWhenEmpty)
+			setData(bindingPathPath, undefined, context?.pageName, true);
+		else
+			setData(
+				bindingPathPath,
+				text === '' && emptyValue ? mapValue[emptyValue] : text,
+				context?.pageName,
+			);
+		callChangeEvent();
+	};
+
+	const trailingActions =
+		(voiceInput || improveText) && !readOnly
+			? ({ disabled, getSelection, focusInput }: any) => (
+					<TextAssist
+						value={value ?? ''}
+						onApply={applyAssistText}
+						disabled={disabled}
+						getSelection={getSelection}
+						focusInput={focusInput}
+						maxChars={maxChars}
+						voiceInput={voiceInput}
+						voiceInputUrl={voiceInputUrl}
+						voiceMaxSeconds={voiceMaxSeconds}
+						voiceLanguage={voiceLanguage}
+						improveText={improveText}
+						improveTextUrl={improveTextUrl}
+						improveTextKind={improveTextKind}
+						microphoneIcon={microphoneIcon}
+						microphoneActiveIcon={microphoneActiveIcon}
+						improveTextIcon={improveTextIcon}
+						styles={computedStyles}
+					/>
+				)
+			: undefined;
+
 	return (
 		<CommonInputText
 			cssPrefix="comp compTextArea"
+			trailingActions={trailingActions}
 			id={key}
 			noFloat={noFloat}
 			readOnly={readOnly}

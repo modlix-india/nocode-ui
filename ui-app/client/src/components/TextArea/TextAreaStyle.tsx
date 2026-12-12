@@ -8,6 +8,7 @@ import {
 } from '../util/lazyStylePropertyUtil';
 import { styleDefaults, styleProperties, stylePropertiesForTheme } from './textAreaStyleProperties';
 import { propertiesDefinition } from './textAreaProperties';
+import { textAssistCss } from '../../commonComponents/TextAssist';
 
 const PREFIX = '.comp.compTextArea';
 const NAME = 'TextArea';
@@ -123,7 +124,9 @@ export default function TextAreaStyle({
 			display: flex;
 		}
 
-	` + processStyleDefinition(PREFIX, styleProperties, styleDefaults, theme);
+	` +
+		textAssistCss(PREFIX) +
+		processStyleDefinition(PREFIX, styleProperties, styleDefaults, theme);
 
 	return <style id="TextAreaCss">{css}</style>;
 }

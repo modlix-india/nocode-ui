@@ -24,6 +24,7 @@ import { propertiesDefinition, stylePropertiesDefinition } from './textBoxProper
 import TextBoxStyle from './TextBoxStyle';
 import { styleDefaults, stylePropertiesForTheme } from './textBoxStyleProperties';
 import { makeTempPath } from '../../context/TempStore';
+import TextAssist from '../../commonComponents/TextAssist';
 
 // A whole number in plain form. A DECIMAL may lead with the point (".5") and, from a
 // type="number" box, carry an exponent ("1e5"). Anything else is still being typed: "-", "12.",
@@ -171,6 +172,16 @@ function TextBox(props: Readonly<ComponentProps>) {
 			shortcutAction,
 			onShortcut,
 			shortcutGroup,
+			voiceInput,
+			voiceInputUrl,
+			voiceMaxSeconds,
+			voiceLanguage,
+			improveText,
+			improveTextUrl,
+			improveTextKind,
+			microphoneIcon,
+			microphoneActiveIcon,
+			improveTextIcon,
 		} = {},
 		stylePropertiesWithPseudoStates,
 		key,
@@ -735,10 +746,54 @@ function TextBox(props: Readonly<ComponentProps>) {
 		);
 	}
 
+	// Voice input and Improve text (LZT-2990), for a text box only (never a number or password box). The text goes
+	// in like typing that ends in a blur: shown, and stored at once (the temporary copy for an edit-on-request
+	// field, saved only on confirm). Neither saves anything by itself.
+	const applyAssistText = (text: string) => {
+		cancelDebouncedChange();
+		setValue(text);
+		if (!bindingPathPath) return;
+		if (text === '' && removeKeyWhenEmpty)
+			setData(bindingPathPath, undefined, context?.pageName, true);
+		else
+			setData(
+				bindingPathPath,
+				text === '' && emptyValue ? mapValue[emptyValue] : text,
+				context?.pageName,
+			);
+		callChangeEvent();
+	};
+
+	const trailingActions =
+		(voiceInput || improveText) && !readOnly && !isPassword && valueType !== 'number'
+			? ({ disabled, getSelection, focusInput }: any) => (
+					<TextAssist
+						value={value ?? ''}
+						onApply={applyAssistText}
+						disabled={disabled}
+						getSelection={getSelection}
+						focusInput={focusInput}
+						maxChars={maxChars}
+						voiceInput={voiceInput}
+						voiceInputUrl={voiceInputUrl}
+						voiceMaxSeconds={voiceMaxSeconds}
+						voiceLanguage={voiceLanguage}
+						improveText={improveText}
+						improveTextUrl={improveTextUrl}
+						improveTextKind={improveTextKind}
+						microphoneIcon={microphoneIcon}
+						microphoneActiveIcon={microphoneActiveIcon}
+						improveTextIcon={improveTextIcon}
+						styles={computedStyles}
+					/>
+				)
+			: undefined;
+
 	return (
 		<>
 			{style}
 			<CommonInputText
+				trailingActions={trailingActions}
 				cssPrefix="comp compTextBox"
 				id={finKey}
 				noFloat={noFloat}

@@ -8,6 +8,7 @@ import {
 	applyPreloadedStyleProperties,
 } from '../util/lazyStylePropertyUtil';
 import { propertiesDefinition } from './textBoxProperties';
+import { textAssistCss } from '../../commonComponents/TextAssist';
 import { StylePropertyDefinition } from '../../types/common';
 
 const PREFIX = '.comp.compTextBox';
@@ -159,6 +160,7 @@ export default function TextBoxStyle({
 	}
 
 	` +
+		textAssistCss(PREFIX) +
 		processStyleDefinition(PREFIX, styleProperties, styleDefaults, theme) +
 		processStyleDefinition(
 			PREFIX,

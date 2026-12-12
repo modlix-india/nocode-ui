@@ -77,6 +77,16 @@ type CommonInputType = {
 	shortcutHint?: React.ReactNode;
 	/** Appended to the wrapper tooltip, e.g. ' (Ctrl+K)'. */
 	shortcutTooltip?: string;
+	/**
+	 * Opt-in buttons drawn after the input (voice input and Improve text, LZT-2990). Called with whether the
+	 * input is disabled (read only, or an edit-on-request field not in edit mode), the last caret or selection
+	 * in the input (undefined until the person has been in it) and a way to focus it. Absent: nothing changes.
+	 */
+	trailingActions?: (api: {
+		disabled: boolean;
+		getSelection: () => { start: number; end: number } | undefined;
+		focusInput: () => void;
+	}) => React.ReactNode;
 };
 
 function CommonInputText(props: CommonInputType) {
@@ -141,6 +151,7 @@ function CommonInputText(props: CommonInputType) {
 		ariaActiveDescendant,
 		shortcutTooltip,
 		shortcutHint,
+		trailingActions,
 	} = props;
 	const [focus, setFocus] = React.useState(false);
 	const [showPassword, setShowPassowrd] = React.useState(false);
@@ -231,6 +242,20 @@ function CommonInputText(props: CommonInputType) {
 
 	const internalRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
 
+	// The caret or selection last seen in the input, for trailing actions that insert text there. Read on
+	// select (caret moves and typing) only when trailingActions is given, so other fields do nothing new.
+	const selectionRef = useRef<{ start: number; end: number } | undefined>(undefined);
+	const trackSelection = trailingActions
+		? (event: React.SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+				const el = event.currentTarget;
+				if (typeof el.selectionStart === 'number')
+					selectionRef.current = {
+						start: el.selectionStart,
+						end: el.selectionEnd ?? el.selectionStart,
+					};
+			}
+		: undefined;
+
 	// Undefined values render no attribute, so callers that pass none of these get the
 	// same input as before.
 	const roleAria = {
@@ -284,6 +309,7 @@ function CommonInputText(props: CommonInputType) {
 				onKeyDown={keyDownEvent}
 				aria-keyshortcuts={ariaKeyShortcuts}
 				aria-label={ariaLabel || undefined}
+				onSelect={trackSelection}
 				{...roleAria}
 			/>
 		) : (
@@ -316,9 +342,19 @@ function CommonInputText(props: CommonInputType) {
 				rows={rows}
 				aria-keyshortcuts={ariaKeyShortcuts}
 				aria-label={ariaLabel || undefined}
+				onSelect={trackSelection}
 				{...roleAria}
 			/>
 		);
+
+	const trailing = trailingActions?.({
+		disabled: !!disabled,
+		getSelection: () => selectionRef.current,
+		focusInput: () => {
+			const el = (inputRef?.current ?? internalRef.current) as HTMLInputElement | undefined;
+			el?.focus?.();
+		},
+	});
 
 	let controlButtons = undefined;
 
@@ -396,7 +432,7 @@ function CommonInputText(props: CommonInputType) {
 				// cannot see an unlabelled field on their own: a theme that places messages on
 				// the label's line must skip fields that have no such line (QA-0225).
 				label ? '' : '_noLabel'
-			}`}
+			}${trailingActions ? ' _hasTextAssist' : ''}`}
 			style={computedStyles.comp ?? {}}
 			onMouseLeave={onMouseLeave}
 			onMouseEnter={onMouseEnter}
@@ -423,6 +459,7 @@ function CommonInputText(props: CommonInputType) {
 				</i>
 			) : undefined}
 			{inputControl}
+			{trailing}
 			{shortcutHint}
 			{!hideClearContentIcon && value?.toString()?.length && !readOnly && !isPassword ? (
 				<i
