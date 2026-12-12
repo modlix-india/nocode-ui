@@ -48,6 +48,8 @@ function Popover(props: Readonly<ComponentProps>) {
 			showInDesign,
 			closeOnOutsideClick,
 			closeOnInsideClick,
+			closeOnEscape,
+			focusOnOpen,
 			showOnHover,
 		} = {},
 		stylePropertiesWithPseudoStates,
@@ -247,6 +249,37 @@ function Popover(props: Readonly<ComponentProps>) {
 		}
 		return () => document.body.removeEventListener('click', closePopover);
 	}, [show, closeOnOutsideClick, isDesignMode, showInDesign]);
+	// Opt-in (closeOnEscape): Escape closes the open panel and hands the focus back to the
+	// trigger, so a keyboard user lands where they started. A handler further in (a field or
+	// a Dropdown in the panel) that already took the key wins.
+	React.useEffect(() => {
+		if (!show || !closeOnEscape) return;
+		if (globalThis.designMode == 'PAGE' && showInDesign === true) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== 'Escape' || e.defaultPrevented) return;
+			setShow(false);
+			const focusable = boxRef.current?.querySelector<HTMLElement>(
+				'button, a[href], input, [tabindex]:not([tabindex="-1"])',
+			);
+			focusable?.focus?.();
+		};
+		document.addEventListener('keydown', onKey);
+		return () => document.removeEventListener('keydown', onKey);
+	}, [show, closeOnEscape, showInDesign]);
+	// Opt-in (focusOnOpen): the panel is portalled to the end of the body, so Tab from the
+	// trigger never reaches it. Opening moves the focus to the panel's first control.
+	React.useEffect(() => {
+		if (!show || !focusOnOpen) return;
+		if (globalThis.designMode == 'PAGE' && showInDesign === true) return;
+		const t = setTimeout(() => {
+			popoverRef.current
+				?.querySelector<HTMLElement>(
+					'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+				)
+				?.focus?.();
+		}, 0);
+		return () => clearTimeout(t);
+	}, [show, focusOnOpen, showInDesign]);
 
 	return (
 		<div
