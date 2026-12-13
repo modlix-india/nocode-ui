@@ -272,6 +272,12 @@ export interface ReportStyle {
 	 * Needs attention reasons). Off by default, so every other list keeps one line per row.
 	 */
 	wrapRows?: boolean;
+	/**
+	 * FUNNEL: `tapered` (the default) draws each step as wide as its value; `stepped` draws a
+	 * classic funnel with an even taper, a colour, icon, count and % pill per level and a legend
+	 * beside it (LZT-2976, the Deal Communication Funnel).
+	 */
+	funnelStyle?: 'tapered' | 'stepped';
 }
 
 export interface ReportDrill {
