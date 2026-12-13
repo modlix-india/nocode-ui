@@ -928,6 +928,30 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.ADVANCED,
 	},
 	{
+		name: 'tooltipTitlePath',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Tooltip Title Expr. in Object',
+		description:
+			'An expression into the data row whose text is the tooltip title instead of the x ' +
+			'label, e.g. Data.dayText for "Mon 1 Dec", so the axis can show short or sparse ' +
+			'labels. A row whose expression gives nothing keeps the x label. Empty: the x label ' +
+			'as before. Use "Data." prefix to access data object in expression.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'shadedRanges',
+		schema: SCHEMA_ANY_COMP_PROP,
+		displayName: 'Shaded Ranges',
+		description:
+			'X ranges drawn as a light band behind the data sets, e.g. [{"from": -3, "to": -1, ' +
+			'"label": "Not final"}] for the last three points. from and to are an x label or a ' +
+			'position (0 for the first, -1 for the last), both ends included; an empty from is ' +
+			'the first x, an empty to the last. paletteIndex (1 to 12) takes a theme chart ' +
+			'colour, color any colour, opacity (0 to 1) the strength; neither: a light wash of ' +
+			'the chart text colour. label writes a small tag at the top of the band. Empty: none.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
 		name: 'onDataClick',
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'On Data Click',
