@@ -65,6 +65,8 @@ import {
 	hoverCrosshairPlugin,
 	rowIndexByLabel,
 	seriesWanted,
+	shadedRangesPlugin,
+	titlePathOf,
 	validExtraLines,
 	type TooltipTexts,
 } from './chartjs/seriesOptIn';
@@ -101,6 +103,8 @@ ChartJS.register(
 	chartLookPlugin,
 	// Draws nothing unless a chart's options carry `plugins.hoverCrosshair` (hoverCrosshair on).
 	hoverCrosshairPlugin,
+	// Draws nothing unless a chart's options carry `plugins.shadedRanges` (shadedRanges set).
+	shadedRangesPlugin,
 );
 
 /** `buildGeoOptions` lives in the lazily-loaded module, so it is reached through it. */
@@ -387,6 +391,7 @@ export default function LazyChart(props: Readonly<ComponentProps>) {
 	const tooltipTexts: TooltipTexts | undefined = useMemo(() => {
 		if (!series.tooltip || !chartData) return undefined;
 		const extra = validExtraLines(properties.tooltipExtraLines);
+		const titlePath = titlePathOf(properties);
 		const rowOf = rowIndexByLabel(
 			(chartJsData as any)?.labels,
 			chartData.dataSetData[0]?.data?.map(d => d.x),
@@ -406,6 +411,9 @@ export default function LazyChart(props: Readonly<ComponentProps>) {
 				pageExtractor,
 			),
 			rowOf,
+			titlePath
+				? rowValuesForPaths(properties.data, [titlePath], locationHistory, pageExtractor)[0]
+				: undefined,
 		);
 	}, [
 		series.tooltip,
@@ -414,6 +422,7 @@ export default function LazyChart(props: Readonly<ComponentProps>) {
 		properties.data,
 		properties.tooltipValuePath,
 		properties.tooltipExtraLines,
+		properties.tooltipTitlePath,
 		locationHistory,
 		pageExtractor,
 	]);
@@ -425,6 +434,10 @@ export default function LazyChart(props: Readonly<ComponentProps>) {
 		if (!wantsSeries) return lookOptions;
 		const scheme = String(properties.colorScheme ?? '_primary');
 		const name = scheme.length > 1 ? scheme[1].toUpperCase() + scheme.slice(2) : 'Primary';
+		const palette: string[] = [];
+		if (series.bands)
+			for (let i = 1; i <= 12; i++)
+				palette.push(getDataFromPath(`Theme.chart${name}DataColor${i}`, []));
 		return applySeriesToOptions(
 			lookOptions,
 			properties,
@@ -432,10 +445,20 @@ export default function LazyChart(props: Readonly<ComponentProps>) {
 				lineColor: getDataFromPath(`Theme.chart${name}XAxisColor`, []),
 				textColor:
 					resolvedStyles?.comp?.color || getDataFromPath('Theme.chartFontColor', []),
+				palette,
 			},
 			tooltipTexts,
+			(chartJsData as any)?.labels,
 		);
-	}, [wantsSeries, lookOptions, properties, tooltipTexts, resolvedStyles]);
+	}, [
+		wantsSeries,
+		series.bands,
+		lookOptions,
+		properties,
+		tooltipTexts,
+		resolvedStyles,
+		chartJsData,
+	]);
 
 	return (
 		<div
