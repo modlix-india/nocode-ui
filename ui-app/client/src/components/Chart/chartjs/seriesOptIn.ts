@@ -689,6 +689,48 @@ function bandRects(
 	return out;
 }
 
+const TAG_PAD = 8;
+const TAG_HEIGHT = 14;
+
+export interface BandTag {
+	text: string;
+	/** Centre of the tag. */
+	cx: number;
+	cy: number;
+	w: number;
+	h: number;
+}
+
+/**
+ * Where a band's tag goes: centred at the top of the band, then moved left, right, up or down
+ * so the whole tag stays inside the chart area (a narrow band at an edge would clip it). A tag
+ * wider than the whole area is shortened with an ellipsis; when not even that fits, undefined.
+ */
+export function fitBandTag(
+	label: string,
+	band: { x: number; y: number; w: number },
+	area: { left: number; right: number; top: number; bottom: number },
+	measure: (t: string) => number,
+): BandTag | undefined {
+	const maxW = area.right - area.left;
+	let text = label;
+	let w = measure(text) + TAG_PAD;
+	if (w > maxW) {
+		let cut = label;
+		while (cut.length && measure(cut.trimEnd() + '\u2026') + TAG_PAD > maxW)
+			cut = cut.slice(0, -1);
+		if (!cut.trim()) return undefined;
+		text = cut.trimEnd() + '\u2026';
+		w = measure(text) + TAG_PAD;
+	}
+	const h = TAG_HEIGHT;
+	const clamp = (v: number, lo: number, hi: number) =>
+		hi < lo ? lo : Math.min(Math.max(v, lo), hi);
+	const cx = clamp(band.x + band.w / 2, area.left + w / 2, area.right - w / 2);
+	const cy = clamp(band.y + 4 + h / 2, area.top + h / 2, area.bottom - h / 2);
+	return { text, cx, cy, w, h };
+}
+
 /**
  * Registered once with the other chart.js pieces. The bands are filled before the data sets
  * (so bars and lines sit on top of them) and their tags drawn after, so a tall bar never hides
@@ -720,16 +762,14 @@ export const shadedRangesPlugin: Plugin = {
 		ctx.font = `500 10px ${f?.family || 'sans-serif'}`;
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
+		const measure = (t: string) => ctx.measureText(t).width;
 		for (const b of rects) {
-			const tagText = b.label!;
-			const w = ctx.measureText(tagText).width + 8;
-			const h = 14;
-			const cx = b.x + b.w / 2;
-			const cy = b.y + 4 + h / 2;
+			const tag = fitBandTag(b.label!, b, chart.chartArea, measure);
+			if (!tag) continue;
 			ctx.fillStyle = withAlpha(surface, 0.85);
-			ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+			ctx.fillRect(tag.cx - tag.w / 2, tag.cy - tag.h / 2, tag.w, tag.h);
 			ctx.fillStyle = text;
-			ctx.fillText(tagText, cx, cy + 0.5);
+			ctx.fillText(tag.text, tag.cx, tag.cy + 0.5);
 		}
 		ctx.restore();
 	},

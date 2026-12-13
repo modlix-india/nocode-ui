@@ -7,8 +7,12 @@ import {
 	applySeriesToOptions,
 	buildTooltipTexts,
 	hoverCrosshairPlugin,
+	fitBandTag,
+	resolveShadedRanges,
 	rowIndexByLabel,
 	seriesWanted,
+	shadedRangesPlugin,
+	titlePathOf,
 	toggleLegend,
 	validExtraLines,
 } from '../seriesOptIn';
@@ -28,6 +32,8 @@ const NEW_PROPS = [
 	'yAxisTickCompact',
 	'tooltipValuePath',
 	'tooltipExtraLines',
+	'tooltipTitlePath',
+	'shadedRanges',
 ];
 
 // Spend bars, platform leads line, CRM qualified line: the Analytics left chart.
@@ -76,6 +82,8 @@ describe('series extras leave existing charts unchanged', () => {
 			'yAxisTickPrefix',
 			'tooltipValuePath',
 			'tooltipExtraLines',
+			'tooltipTitlePath',
+			'shadedRanges',
 		])
 			expect(byName.get(n)!.defaultValue).toBeUndefined();
 	});
@@ -94,7 +102,10 @@ describe('series extras leave existing charts unchanged', () => {
 				yAxisTickCompact: false,
 				tooltipValuePath: ['', ''],
 				tooltipExtraLines: [{ label: 'x', path: '' }, null as any],
+				tooltipTitlePath: '',
+				shadedRanges: [],
 			},
+			{ shadedRanges: [{ label: 'no range' }, null as any] as any, tooltipTitlePath: '  ' },
 			{ dashedDataSets: '0,x', legendLook: 'nonsense' },
 		];
 		for (const p of unset) {
@@ -119,6 +130,7 @@ describe('series extras leave existing charts unchanged', () => {
 		expect((options as any).plugins.legend.align).toBeUndefined();
 		expect((options as any).scales.y.ticks.callback).toBeUndefined();
 		expect((options as any).plugins.tooltip.callbacks).toBeUndefined();
+		expect((options as any).plugins.shadedRanges).toBeUndefined();
 	});
 
 	test('the crosshair plugin draws nothing for a chart without it', () => {
@@ -129,6 +141,262 @@ describe('series extras leave existing charts unchanged', () => {
 		chart.options.plugins.hoverCrosshair = {};
 		(hoverCrosshairPlugin as any).afterDatasetsDraw(chart);
 		expect(ctx.calls).toHaveLength(0);
+	});
+
+	test('the shaded range plugin draws nothing for a chart without it', () => {
+		const ctx = mockCtx();
+		const chart: any = bandChart(ctx, undefined);
+		(shadedRangesPlugin as any).beforeDatasetsDraw(chart);
+		(shadedRangesPlugin as any).afterDatasetsDraw(chart);
+		expect(ctx.calls).toHaveLength(0);
+		chart.options.plugins.shadedRanges = { enabled: true, ranges: [] };
+		(shadedRangesPlugin as any).beforeDatasetsDraw(chart);
+		expect(ctx.calls).toHaveLength(0);
+	});
+});
+
+describe('shadedRanges', () => {
+	const labels = ['1 Dec', '2 Dec', '3 Dec', '4 Dec', '5 Dec', '6 Dec', '7 Dec'];
+	const palTheme = { ...theme, palette: ['#009688', '#E65100', '#6D28D9'] };
+
+	test('ranges resolve by label, by position and from the end', () => {
+		const r = resolveShadedRanges(
+			[
+				{ from: -3, to: -1, label: 'Not final' },
+				{ from: '2 Dec', to: '3 Dec', paletteIndex: 2 },
+				{ from: 5 },
+				{ to: 1, color: '#FF0000', opacity: 0.3 },
+				{ from: 'nope', to: 'nope either' },
+			],
+			labels,
+			palTheme,
+		);
+		expect(r.map(x => [x.fromIndex, x.toIndex])).toEqual([
+			[4, 6],
+			[1, 2],
+			[5, 6],
+			[0, 1],
+		]);
+		// No colour asked: a light wash of the chart text colour.
+		expect(r[0].fill).toBe('rgba(21, 23, 25, 0.08)');
+		expect(r[0].label).toBe('Not final');
+		expect(r[1].fill).toBe('rgba(230, 81, 0, 0.14)');
+		expect(r[1].label).toBeUndefined();
+		expect(r[3].fill).toBe('rgba(255, 0, 0, 0.3)');
+	});
+
+	test('the options carry the plugin options only when set', () => {
+		const o = applySeriesToOptions(
+			baseOptions(),
+			{ shadedRanges: [{ from: -3, to: -1, label: 'Not final' }] },
+			palTheme,
+			undefined,
+			labels,
+		);
+		expect(o.plugins.shadedRanges).toMatchObject({
+			enabled: true,
+			horizontal: false,
+			textColor: '#151719',
+			ranges: [{ fromIndex: 4, toIndex: 6, label: 'Not final' }],
+		});
+		// Nothing else changes.
+		expect(o.scales).toEqual(baseOptions().scales);
+		expect(o.plugins.tooltip).toEqual(baseOptions().plugins.tooltip);
+		expect(o.interaction).toBeUndefined();
+	});
+
+	test('the band is filled behind the data sets, across the range only', () => {
+		const ctx = mockCtx();
+		const o = applySeriesToOptions(
+			baseOptions(),
+			{ shadedRanges: [{ from: -3, to: -1, label: 'Not final' }] },
+			theme,
+			undefined,
+			labels,
+		);
+		const chart: any = bandChart(ctx, o.plugins.shadedRanges, labels);
+		(shadedRangesPlugin as any).beforeDatasetsDraw(chart);
+		const rects = ctx.calls.filter(c => c[0] === 'fillRect');
+		// 7 columns of 40px from x 30: columns 4..6 span 190..310, clipped at the right edge 310.
+		expect(rects).toEqual([['fillRect', 190, 20, 120, 180]]);
+		expect(ctx.fills).toEqual(['rgba(21, 23, 25, 0.08)']);
+		// The tag goes on after the data sets, at the top of the band.
+		const after = mockCtx();
+		chart.ctx = after;
+		(shadedRangesPlugin as any).afterDatasetsDraw(chart);
+		expect(after.calls).toContainEqual(['fillText', 'Not final', 250, 31.5]);
+	});
+
+	test('a band outside the chart area draws nothing; no label, no tag', () => {
+		const ctx = mockCtx();
+		const opts = {
+			enabled: true,
+			horizontal: false,
+			textColor: '#151719',
+			ranges: [
+				{ fromIndex: 20, toIndex: 22, fill: 'red' },
+				{ fromIndex: 0, toIndex: 0, fill: 'blue' },
+			],
+		};
+		const chart: any = bandChart(ctx, opts, labels);
+		(shadedRangesPlugin as any).beforeDatasetsDraw(chart);
+		expect(ctx.calls.filter(c => c[0] === 'fillRect')).toEqual([['fillRect', 30, 20, 40, 180]]);
+		const after = mockCtx();
+		chart.ctx = after;
+		(shadedRangesPlugin as any).afterDatasetsDraw(chart);
+		expect(after.calls).toHaveLength(0);
+	});
+
+	test('no theme text colour: the chart CSS text colour is used when drawing', () => {
+		const r = resolveShadedRanges([{ from: 0, label: 'All' }], labels, {
+			lineColor: '#CCCCCC',
+		});
+		// The axis colour is too light for text, so nothing is fixed until the chart draws.
+		expect(r[0].fill).toBeUndefined();
+		const card = document.createElement('div');
+		card.style.backgroundColor = 'rgb(250, 250, 250)';
+		const canvas = document.createElement('canvas');
+		canvas.style.color = 'rgb(40, 40, 40)';
+		card.appendChild(canvas);
+		document.body.appendChild(card);
+		const ctx = mockCtx();
+		const chart: any = bandChart(ctx, { enabled: true, horizontal: false, ranges: r }, labels);
+		chart.canvas = canvas;
+		(shadedRangesPlugin as any).beforeDatasetsDraw(chart);
+		expect(ctx.fills).toEqual(['rgba(40, 40, 40, 0.08)']);
+		const after = mockCtx();
+		chart.ctx = after;
+		(shadedRangesPlugin as any).afterDatasetsDraw(chart);
+		// The tag sits on the surface colour behind the chart, its text in the text colour.
+		expect(after.calls.some(c => c[0] === 'fillText' && c[1] === 'All')).toBe(true);
+		expect(after.fills).toEqual(['rgba(250, 250, 250, 0.85)']);
+		expect(after.fillStyle).toBe('rgb(40, 40, 40)');
+		card.remove();
+	});
+
+	test('a tag never runs past the chart area: moved in, or shortened', () => {
+		const area = { left: 30, right: 310, top: 20, bottom: 200 };
+		const measure = (t: string) => t.length * 6;
+		// Right edge: a 20px band at the end; "Not final" (62px wide) moves left to fit.
+		const right = fitBandTag('Not final', { x: 290, y: 20, w: 20 }, area, measure)!;
+		expect(right.text).toBe('Not final');
+		expect(right.cx + right.w / 2).toBe(310);
+		// Left edge: moved right.
+		const left = fitBandTag('Not final', { x: 30, y: 20, w: 10 }, area, measure)!;
+		expect(left.cx - left.w / 2).toBe(30);
+		// A wide band keeps the tag centred.
+		expect(fitBandTag('Not final', { x: 100, y: 20, w: 100 }, area, measure)!.cx).toBe(150);
+		// Wider than the whole area: shortened with an ellipsis, still inside.
+		const narrow = { left: 0, right: 40, top: 0, bottom: 100 };
+		const short = fitBandTag('Not final yet', { x: 30, y: 0, w: 10 }, narrow, measure)!;
+		expect(short.text).toBe('Not\u2026');
+		expect(short.w).toBeLessThanOrEqual(40);
+		expect(short.cx - short.w / 2).toBeGreaterThanOrEqual(0);
+		expect(short.cx + short.w / 2).toBeLessThanOrEqual(40);
+		// Not even one letter fits: no tag.
+		expect(
+			fitBandTag('Not final', { x: 0, y: 0, w: 5 }, { ...narrow, right: 10 }, measure),
+		).toBeUndefined();
+		// A horizontal band at the bottom: the tag moves up into the area.
+		const low = fitBandTag('Not final', { x: 30, y: 195, w: 280 }, area, measure)!;
+		expect(low.cy + low.h / 2).toBe(200);
+	});
+
+	test('the plugin draws a clamped tag for a narrow band at the right edge', () => {
+		const ctx = mockCtx();
+		const many = Array.from({ length: 30 }, (_, i) => String(i + 1));
+		const opts = {
+			enabled: true,
+			horizontal: false,
+			textColor: '#151719',
+			ranges: [{ fromIndex: 27, toIndex: 29, fill: 'red', alpha: 0.08, label: 'Not final' }],
+		};
+		const chart: any = bandChart(ctx, opts, many);
+		// 30 columns of 40px would run far past 310: shrink the columns to fit the area.
+		chart.scales.x.getPixelForValue = (i: number) => 30 + 280 / 60 + (i * 280) / 30;
+		(shadedRangesPlugin as any).afterDatasetsDraw(chart);
+		const text = ctx.calls.find(c => c[0] === 'fillText')!;
+		expect(text[1]).toBe('Not final');
+		// 62px wide tag, its right edge on the area's right edge.
+		expect(text[2]).toBe(310 - 31);
+		const rect = ctx.calls.find(c => c[0] === 'fillRect')!;
+		expect(rect[1] + rect[3]).toBe(310);
+	});
+
+	test('a horizontal chart shades rows', () => {
+		const ctx = mockCtx();
+		const opts = {
+			enabled: true,
+			horizontal: true,
+			textColor: '#151719',
+			ranges: [{ fromIndex: 1, toIndex: 1, fill: 'red' }],
+		};
+		const chart: any = bandChart(ctx, opts, ['a', 'b', 'c'], true);
+		(shadedRangesPlugin as any).beforeDatasetsDraw(chart);
+		expect(ctx.calls.filter(c => c[0] === 'fillRect')).toEqual([['fillRect', 30, 80, 280, 60]]);
+	});
+});
+
+describe('tooltipTitlePath', () => {
+	const rows = [
+		{ d: '2026-12-01', day: 'Mon 1 Dec' },
+		{ d: '2026-12-02', day: '' },
+		{ d: '2026-12-03', day: 'Wed 3 Dec' },
+	];
+
+	test('the path is read from a string, a list or the multi valued format', () => {
+		expect(titlePathOf({ tooltipTitlePath: 'Data.day' })).toBe('Data.day');
+		expect(titlePathOf({ tooltipTitlePath: ['', 'Data.day'] })).toBe('Data.day');
+		expect(
+			titlePathOf({ tooltipTitlePath: { a: { key: 'a', property: { value: 'Data.day' } } } }),
+		).toBe('Data.day');
+		expect(titlePathOf({})).toBeUndefined();
+		expect(seriesWanted({ tooltipTitlePath: 'Data.day' }).tooltip).toBe(true);
+	});
+
+	test('the title comes from the row; an empty row keeps the chart title', () => {
+		const t = buildTooltipTexts(
+			[],
+			[],
+			[],
+			[0, 1, 2],
+			rows.map(r => r.day),
+		);
+		expect(t.title).toEqual(['Mon 1 Dec', undefined, 'Wed 3 Dec']);
+		const o = applySeriesToOptions(baseOptions(), { tooltipTitlePath: 'Data.day' }, theme, t);
+		const { title, label, footer } = o.plugins.tooltip.callbacks;
+		expect(title([{ dataIndex: 0 }])).toBe('Mon 1 Dec');
+		expect(title([{ dataIndex: 2 }])).toBe('Wed 3 Dec');
+		// No text: undefined, so chart.js writes the x label as before.
+		expect(title([{ dataIndex: 1 }])).toBeUndefined();
+		expect(label).toBeUndefined();
+		expect(footer).toBeUndefined();
+	});
+
+	test('a page title callback still answers where the row has no text', () => {
+		const opts = baseOptions() as any;
+		opts.plugins.tooltip.callbacks = { title: () => 'page title' };
+		const o = applySeriesToOptions(
+			opts,
+			{ tooltipTitlePath: 'Data.day' },
+			theme,
+			buildTooltipTexts(
+				[],
+				[],
+				[],
+				[0, 1, 2],
+				rows.map(r => r.day),
+			),
+		);
+		expect(o.plugins.tooltip.callbacks.title([{ dataIndex: 1 }])).toBe('page title');
+		expect(o.plugins.tooltip.callbacks.title([{ dataIndex: 0 }])).toBe('Mon 1 Dec');
+	});
+
+	test('without a title path the title callback is untouched', () => {
+		const t = buildTooltipTexts([['a', 'b', 'c']], [], [], [0, 1, 2]);
+		expect(t.title).toBeUndefined();
+		const o = applySeriesToOptions(baseOptions(), { tooltipValuePath: ['Data.x'] }, theme, t);
+		expect(o.plugins.tooltip.callbacks.title).toBeUndefined();
 	});
 });
 
@@ -469,11 +737,15 @@ interface MockCtx {
 
 function mockCtx(): MockCtx {
 	const calls: any[][] = [];
-	return new Proxy({ calls } as any, {
+	const fills: string[] = [];
+	return new Proxy({ calls, fills } as any, {
 		get(target: any, prop: string) {
 			if (prop in target) return target[prop];
+			if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
 			return (...args: any[]) => {
 				calls.push([prop, ...args]);
+				if (prop === 'fillRect' && target.fillStyle !== undefined)
+					fills.push(target.fillStyle);
 				return undefined;
 			};
 		},
@@ -482,6 +754,27 @@ function mockCtx(): MockCtx {
 			return true;
 		},
 	});
+}
+
+/** A chart with a category index axis of 40px columns starting at the area's left (or top). */
+function bandChart(ctx: any, bands: any, labels: any[] = ['a', 'b', 'c'], horizontal = false) {
+	const chartArea = { top: 20, bottom: 200, left: 30, right: 310 };
+	const scale = {
+		type: 'category',
+		left: chartArea.left,
+		right: chartArea.right,
+		top: chartArea.top,
+		bottom: chartArea.bottom,
+		getPixelForValue: (i: number) =>
+			(horizontal ? chartArea.top + 30 : chartArea.left + 20) + i * (horizontal ? 60 : 40),
+	};
+	return {
+		ctx,
+		chartArea,
+		data: { labels },
+		options: { plugins: bands === undefined ? {} : { shadedRanges: bands } },
+		scales: horizontal ? { y: scale } : { x: scale },
+	};
 }
 
 function fakeChart(ctx: any, crosshair: any, active?: any[]) {
