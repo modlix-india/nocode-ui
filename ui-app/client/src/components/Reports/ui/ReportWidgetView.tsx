@@ -88,6 +88,7 @@ import type { MarkClick, ReportChartHandle } from './ReportChart';
 import { Dialog, Pop, RpPortal, useEscape } from './portal';
 import { RecordsPanel } from './RecordsPanel';
 import { StylePanel } from './StylePanel';
+import { SteppedFunnel } from './SteppedFunnel';
 
 const ReportChart = React.lazy(() => import(/* webpackChunkName: "ReportChart" */ './ReportChart'));
 
@@ -703,6 +704,22 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 				);
 			}
 			default:
+				if (view.type === 'FUNNEL' && style.funnelStyle === 'stepped')
+					return (
+						<div className="_rpCanvas _rpCanvasHtml">
+							<SteppedFunnel
+								out={shown}
+								view={view}
+								fmt={fmt}
+								onPick={
+									props.mini
+										? undefined
+										: (index, x, y) =>
+												onMarkClick({ datasetIndex: 0, index, x, y })
+								}
+							/>
+						</div>
+					);
 				return (
 					<div className="_rpCanvas">
 						<Suspense
