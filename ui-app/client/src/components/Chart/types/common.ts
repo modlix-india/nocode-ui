@@ -214,6 +214,15 @@ export interface ChartProperties {
 	yAxisTickCompact?: boolean;
 	tooltipValuePath?: string[];
 	tooltipExtraLines?: Array<{ label?: string; path: string }>;
+	tooltipTitlePath?: string;
+	shadedRanges?: Array<{
+		from?: number | string;
+		to?: number | string;
+		paletteIndex?: number;
+		color?: string;
+		opacity?: number;
+		label?: string;
+	}>;
 }
 
 export interface MakeChartProps {

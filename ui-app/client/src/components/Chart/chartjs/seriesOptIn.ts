@@ -1,15 +1,16 @@
 import type { Chart as ChartJS, Plugin } from 'chart.js';
-import { parsePositions, withAlpha } from './chartLook';
+import { isDark, parseColor, parsePositions, resolveIndex, withAlpha } from './chartLook';
 
 /**
  * Opt-in series extras for interactive charts (ADZ-2504): a dashed line for chosen data sets,
  * a hover crosshair, a toggle style legend, extra tooltip text from the data rows, and a value
- * axis tick format (prefix, compact numbers).
+ * axis tick format (prefix, compact numbers). ADZ-2597 added shaded x ranges drawn behind the
+ * data sets (`shadedRanges`) and a tooltip title taken from the data row (`tooltipTitlePath`).
  *
  * Every one is off unless its property is set. With none set, `applySeriesToData` and
  * `applySeriesToOptions` hand back the very objects they were given, and the crosshair plugin
- * (registered once, like the look plugin) returns at once for a chart whose options carry no
- * `plugins.hoverCrosshair`. So every existing chart draws exactly as before.
+ * and the shaded range plugin (registered once, like the look plugin) return at once for a chart
+ * whose options carry no `plugins.hoverCrosshair` or `plugins.shadedRanges`. So every existing chart draws exactly as before.
  */
 
 export type LegendLook = 'default' | 'toggles';
@@ -36,6 +37,25 @@ export interface SeriesOptInProperties {
 	tooltipValuePath?: any;
 	/** Lines added under the tooltip's series lines, each a label and a row expression. */
 	tooltipExtraLines?: TooltipExtraLine[];
+	/** An expression into the row whose text is the tooltip title, e.g. "Data.dayText". */
+	tooltipTitlePath?: any;
+	/** X ranges drawn as a light band behind the data sets. */
+	shadedRanges?: ShadedRange[];
+}
+
+export interface ShadedRange {
+	/** The first x of the band: a label, or a position (0 for the first, -1 for the last). */
+	from?: number | string;
+	/** The last x of the band, same forms. Empty: the last x. An empty `from` is the first x. */
+	to?: number | string;
+	/** Theme chart palette position (1 to 12) for the fill. Empty: the chart text colour. */
+	paletteIndex?: number;
+	/** A colour for the fill, used when no paletteIndex is given. */
+	color?: string;
+	/** The fill opacity, 0 to 1. Empty: a light wash. */
+	opacity?: number;
+	/** A small tag at the top of the band, e.g. "Not final". */
+	label?: string;
 }
 
 /** Row texts for the tooltip, already lined up with the chart's x positions. */
@@ -43,6 +63,8 @@ export interface TooltipTexts {
 	/** [data set][x position]; undefined: the plain value. */
 	values: Array<Array<string | undefined>>;
 	extra: Array<{ label: string; values: Array<string | undefined> }>;
+	/** [x position]; undefined: the chart's own title (the x label). */
+	title?: Array<string | undefined>;
 }
 
 export interface SeriesTheme {
@@ -50,6 +72,8 @@ export interface SeriesTheme {
 	lineColor?: string;
 	/** Legend text colour, for dimming a hidden series. */
 	textColor?: string;
+	/** Theme.chart{Scheme}DataColor1..12, for a shaded range's paletteIndex. */
+	palette?: string[];
 }
 
 export interface SeriesWanted {
@@ -58,11 +82,33 @@ export interface SeriesWanted {
 	legend: boolean;
 	ticks: boolean;
 	tooltip: boolean;
+	bands: boolean;
 }
 
 const DASH = [6, 4];
 const LEGEND_DASH = [3, 2];
 const DIM = 0.35;
+/** Shaded range fill opacity: the text colour wash, or a palette colour. */
+const BAND_ALPHA = 0.08;
+const BAND_PALETTE_ALPHA = 0.14;
+
+function filled(v: any): boolean {
+	return v !== undefined && v !== null && v !== '';
+}
+
+export function validRanges(ranges: any): ShadedRange[] {
+	if (!Array.isArray(ranges)) return [];
+	return ranges.filter(r => r && typeof r === 'object' && (filled(r.from) || filled(r.to)));
+}
+
+/** The tooltip title expression, when one is set. */
+export function titlePathOf(p: any): string | undefined {
+	const v = p?.tooltipTitlePath;
+	if (Array.isArray(v)) return v.map(pathOf).find(Boolean);
+	if (v && typeof v === 'object' && !('value' in v) && !('property' in v))
+		return Object.values(v).map(pathOf).find(Boolean);
+	return pathOf(v);
+}
 
 export function validExtraLines(lines: any): TooltipExtraLine[] {
 	if (!Array.isArray(lines)) return [];
@@ -90,12 +136,16 @@ export function seriesWanted(p: SeriesOptInProperties | undefined): SeriesWanted
 		crosshair: p?.hoverCrosshair === true,
 		legend: p?.legendLook === 'toggles',
 		ticks: !!(p?.yAxisTickPrefix && String(p.yAxisTickPrefix) !== '') || !!p?.yAxisTickCompact,
-		tooltip: hasValuePaths(p) || validExtraLines(p?.tooltipExtraLines).length > 0,
+		tooltip:
+			hasValuePaths(p) ||
+			validExtraLines(p?.tooltipExtraLines).length > 0 ||
+			titlePathOf(p) !== undefined,
+		bands: validRanges(p?.shadedRanges).length > 0,
 	};
 }
 
 export function anySeries(w: SeriesWanted): boolean {
-	return w.dashed || w.crosshair || w.legend || w.ticks || w.tooltip;
+	return w.dashed || w.crosshair || w.legend || w.ticks || w.tooltip || w.bands;
 }
 
 // ---------------------------------------------------------------- tooltip texts
@@ -126,23 +176,98 @@ function text(v: any): string | undefined {
 
 /**
  * Lines the row values up with the chart's x positions. `valueRows[d]` holds one value per
- * data row for data set d (empty: no expression), `extraRows[l]` one per row for extra line l.
+ * data row for data set d (empty: no expression), `extraRows[l]` one per row for extra line l,
+ * `titleRows` one per row for the tooltip title (empty: no title expression).
  */
 export function buildTooltipTexts(
 	valueRows: any[][],
 	extraLines: TooltipExtraLine[],
 	extraRows: any[][],
 	rowOf: number[],
+	titleRows?: any[],
 ): TooltipTexts {
 	const align = (rows: any[] | undefined) =>
 		rowOf.map(r => (Array.isArray(rows) ? text(rows[r]) : undefined));
-	return {
+	const out: TooltipTexts = {
 		values: valueRows.map(rows => (rows?.length ? align(rows) : [])),
 		extra: extraLines.map((l, i) => ({
 			label: String(l.label ?? ''),
 			values: align(extraRows[i]),
 		})),
 	};
+	if (titleRows?.length) out.title = align(titleRows);
+	return out;
+}
+
+// ---------------------------------------------------------------- shaded ranges
+
+/** What the shaded range plugin reads from `options.plugins.shadedRanges`. */
+export interface ShadedRangesPluginOptions {
+	enabled: boolean;
+	horizontal: boolean;
+	/** The theme chart text colour; empty: the chart's own CSS text colour at draw time. */
+	textColor?: string;
+	ranges: Array<{
+		/** Positions on a category axis (0 based, inclusive). */
+		fromIndex: number;
+		toIndex: number;
+		/** The values as given, for a value or time axis. */
+		from?: number | string;
+		to?: number | string;
+		/** The fill; empty: the chart text colour at `alpha`, worked out when drawn. */
+		fill?: string;
+		alpha: number;
+		label?: string;
+	}>;
+}
+
+/** A label or a position as a position; negative positions count from the end (-1: the last). */
+function rangeIndex(x: any, labels: any[]): number | undefined {
+	const at = resolveIndex(x, labels);
+	if (at === undefined) return undefined;
+	if (at < 0 && !labels.some(l => l === x || String(l) === String(x))) return labels.length + at;
+	return at;
+}
+
+/** The shaded ranges resolved against the chart's labels and the theme palette. */
+export function resolveShadedRanges(
+	ranges: any,
+	labels: any[] | undefined,
+	theme: SeriesTheme,
+): ShadedRangesPluginOptions['ranges'] {
+	const ls = Array.isArray(labels) ? labels : [];
+	const last = Math.max(ls.length - 1, 0);
+	const base = theme.textColor || undefined;
+	const out: ShadedRangesPluginOptions['ranges'] = [];
+	for (const r of validRanges(ranges)) {
+		let a = filled(r.from) ? rangeIndex(r.from, ls) : 0;
+		let b = filled(r.to) ? rangeIndex(r.to, ls) : filled(r.from) ? last : a;
+		if (a === undefined && b === undefined) continue;
+		if (a === undefined) a = b!;
+		if (b === undefined) b = a;
+		if (a > b) [a, b] = [b, a];
+		const idx = Number(r.paletteIndex);
+		const fromPalette = Number.isFinite(idx) && idx >= 1 ? theme.palette?.[idx - 1] : undefined;
+		const own = typeof r.color === 'string' && r.color.trim() ? r.color.trim() : undefined;
+		const color = fromPalette || own || base;
+		const op = Number(r.opacity);
+		const alpha =
+			filled(r.opacity) && Number.isFinite(op) && op >= 0 && op <= 1
+				? op
+				: fromPalette || own
+					? BAND_PALETTE_ALPHA
+					: BAND_ALPHA;
+		out.push({
+			fromIndex: a,
+			toIndex: b,
+			from: r.from,
+			to: r.to,
+			fill: color ? withAlpha(color, alpha) : undefined,
+			alpha,
+			label: filled(r.label) ? String(r.label) : undefined,
+		});
+	}
+	return out;
 }
 
 // ---------------------------------------------------------------- data
@@ -284,9 +409,10 @@ export function applySeriesToOptions(
 	p: SeriesOptInProperties | undefined,
 	theme: SeriesTheme,
 	texts?: TooltipTexts,
+	labels?: any[],
 ): any {
 	const w = seriesWanted(p);
-	if (!w.crosshair && !w.legend && !w.ticks && !(w.tooltip && texts)) return options;
+	if (!w.crosshair && !w.legend && !w.ticks && !(w.tooltip && texts) && !w.bands) return options;
 	const next: any = { ...options, plugins: { ...(options?.plugins ?? {}) } };
 	const horizontal = options?.indexAxis === 'y';
 
@@ -329,13 +455,36 @@ export function applySeriesToOptions(
 		}
 	}
 
+	if (w.bands) {
+		const ranges = resolveShadedRanges(p?.shadedRanges, labels, theme);
+		if (ranges.length) {
+			const bands: ShadedRangesPluginOptions = {
+				enabled: true,
+				horizontal,
+				textColor: theme.textColor || undefined,
+				ranges,
+			};
+			next.plugins.shadedRanges = bands;
+		}
+	}
+
 	if (w.tooltip && texts) {
 		const tooltip = options?.plugins?.tooltip ?? {};
 		const callbacks = tooltip.callbacks ?? {};
 		const ownLabel = callbacks.label;
 		const ownFooter = callbacks.footer;
+		const ownTitle = callbacks.title;
 		const hasValues = texts.values.some(v => v.some(t => t !== undefined));
+		const hasTitle = !!texts.title?.some(t => t !== undefined);
 		const out: any = { ...callbacks };
+		if (hasTitle)
+			out.title = function (this: any, items: any[]) {
+				const idx = items?.[0]?.dataIndex;
+				const t = idx === undefined ? undefined : texts.title![idx];
+				if (t !== undefined) return t;
+				// No text for this row: the chart's own title (the x label, or the page's).
+				return typeof ownTitle === 'function' ? ownTitle.call(this, items) : undefined;
+			};
 		if (hasValues)
 			out.label = function (this: any, ctx: any) {
 				const t = texts.values[ctx.datasetIndex]?.[ctx.dataIndex];
@@ -411,6 +560,177 @@ export const hoverCrosshairPlugin: Plugin = {
 			ctx.lineTo(x, chartArea.bottom);
 		}
 		ctx.stroke();
+		ctx.restore();
+	},
+};
+
+// ---------------------------------------------------------------- shaded range plugin
+
+function bandsOf(chart: ChartJS): ShadedRangesPluginOptions | undefined {
+	const o = (chart.options as any)?.plugins?.shadedRanges;
+	return o && typeof o === 'object' && o.enabled && o.ranges?.length
+		? (o as ShadedRangesPluginOptions)
+		: undefined;
+}
+
+/** The pixel span [start, end] of a range on the index axis, before clipping. */
+function bandSpan(
+	scale: any,
+	r: ShadedRangesPluginOptions['ranges'][number],
+	count: number,
+): [number, number] | undefined {
+	if (scale.type === 'category') {
+		const a = scale.getPixelForValue(r.fromIndex);
+		const b = scale.getPixelForValue(r.toIndex);
+		if (!Number.isFinite(a) || !Number.isFinite(b)) return undefined;
+		// A column is one step wide: the band reaches half a step past each end.
+		const step =
+			count > 1
+				? Math.abs(scale.getPixelForValue(1) - scale.getPixelForValue(0))
+				: Math.abs(scale.right - scale.left) || Math.abs(scale.bottom - scale.top);
+		const lo = Math.min(a, b);
+		const hi = Math.max(a, b);
+		return [lo - step / 2, hi + step / 2];
+	}
+	// A value or time axis: the values as given.
+	const v = (x: any) => {
+		if (!filled(x)) return undefined;
+		const n = Number(x);
+		if (Number.isFinite(n)) return n;
+		const t = Date.parse(String(x));
+		return Number.isFinite(t) ? t : undefined;
+	};
+	const from = v(r.from);
+	const to = v(r.to);
+	const a = from === undefined ? undefined : scale.getPixelForValue(from);
+	const b = to === undefined ? undefined : scale.getPixelForValue(to);
+	if (a === undefined && b === undefined) return undefined;
+	const start = a ?? b!;
+	const end = b ?? a!;
+	if (!Number.isFinite(start) || !Number.isFinite(end)) return undefined;
+	return [Math.min(start, end), Math.max(start, end)];
+}
+
+/**
+ * The chart text colour: the theme's, or else the colour the theme's CSS gives the chart
+ * (`.comp.compChart`), read from the canvas. The axis colour is not used: it is too light for text.
+ */
+function bandTextColor(chart: ChartJS, o: ShadedRangesPluginOptions): string {
+	if (o.textColor) return o.textColor;
+	try {
+		const c = (chart as any).canvas;
+		const css = c && typeof getComputedStyle === 'function' ? getComputedStyle(c).color : '';
+		if (css) return css;
+	} catch {
+		// No DOM (tests, server): the neutral below.
+	}
+	return 'rgba(0, 0, 0, 0.6)';
+}
+
+/**
+ * The surface the chart sits on: the first ancestor of the canvas with a solid background, so a
+ * band tag reads as a cut out of the page in the theme's own colours. None found: by the text
+ * colour, white under dark text and black under light.
+ */
+function bandSurface(chart: ChartJS, text: string): string {
+	try {
+		let el: any = (chart as any).canvas;
+		for (let i = 0; el && i < 15; i++, el = el.parentElement) {
+			const bg = getComputedStyle(el).backgroundColor;
+			const c = parseColor(bg);
+			if (c && c[3] >= 0.5) return bg;
+		}
+	} catch {
+		// No DOM (tests, server): by the text colour below.
+	}
+	return isDark(text) ? '#FFFFFF' : '#000000';
+}
+
+function bandRects(
+	chart: ChartJS,
+	o: ShadedRangesPluginOptions,
+): Array<{ x: number; y: number; w: number; h: number; label?: string; fill: string }> {
+	const { chartArea } = chart;
+	const scale: any = o.horizontal ? chart.scales.y : chart.scales.x;
+	if (!scale || !chartArea) return [];
+	const count = Array.isArray(chart.data?.labels) ? chart.data.labels.length : 0;
+	const text = bandTextColor(chart, o);
+	const out: Array<{ x: number; y: number; w: number; h: number; label?: string; fill: string }> =
+		[];
+	for (const r of o.ranges) {
+		const span = bandSpan(scale, r, count);
+		if (!span) continue;
+		if (o.horizontal) {
+			const top = Math.max(span[0], chartArea.top);
+			const bottom = Math.min(span[1], chartArea.bottom);
+			if (bottom <= top) continue;
+			out.push({
+				x: chartArea.left,
+				y: top,
+				w: chartArea.right - chartArea.left,
+				h: bottom - top,
+				label: r.label,
+				fill: r.fill ?? withAlpha(text, r.alpha),
+			});
+		} else {
+			const left = Math.max(span[0], chartArea.left);
+			const right = Math.min(span[1], chartArea.right);
+			if (right <= left) continue;
+			out.push({
+				x: left,
+				y: chartArea.top,
+				w: right - left,
+				h: chartArea.bottom - chartArea.top,
+				label: r.label,
+				fill: r.fill ?? withAlpha(text, r.alpha),
+			});
+		}
+	}
+	return out;
+}
+
+/**
+ * Registered once with the other chart.js pieces. The bands are filled before the data sets
+ * (so bars and lines sit on top of them) and their tags drawn after, so a tall bar never hides
+ * one. A chart without `plugins.shadedRanges` in its options is left alone.
+ */
+export const shadedRangesPlugin: Plugin = {
+	id: 'shadedRanges',
+	beforeDatasetsDraw(chart: ChartJS) {
+		const o = bandsOf(chart);
+		if (!o) return;
+		const { ctx } = chart;
+		ctx.save();
+		for (const b of bandRects(chart, o)) {
+			ctx.fillStyle = b.fill;
+			ctx.fillRect(b.x, b.y, b.w, b.h);
+		}
+		ctx.restore();
+	},
+	afterDatasetsDraw(chart: ChartJS) {
+		const o = bandsOf(chart);
+		if (!o) return;
+		const rects = bandRects(chart, o).filter(b => b.label);
+		if (!rects.length) return;
+		const { ctx } = chart;
+		const f: any = (chart.options as any)?.font ?? (chart as any).constructor?.defaults?.font;
+		const text = bandTextColor(chart, o);
+		const surface = bandSurface(chart, text);
+		ctx.save();
+		ctx.font = `500 10px ${f?.family || 'sans-serif'}`;
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		for (const b of rects) {
+			const tagText = b.label!;
+			const w = ctx.measureText(tagText).width + 8;
+			const h = 14;
+			const cx = b.x + b.w / 2;
+			const cy = b.y + 4 + h / 2;
+			ctx.fillStyle = withAlpha(surface, 0.85);
+			ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+			ctx.fillStyle = text;
+			ctx.fillText(tagText, cx, cy + 0.5);
+		}
 		ctx.restore();
 	},
 };
