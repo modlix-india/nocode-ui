@@ -127,6 +127,15 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		defaultValue: '',
 		group: ComponentPropertyGroup.ADVANCED,
 	},
+	{
+		name: 'accessibleName',
+		displayName: 'Accessible name',
+		description:
+			'The name screen readers announce for the box (aria-label), for a box with no visible label, such as a search box that has only a placeholder. Empty: none.',
+		schema: SCHEMA_STRING_COMP_PROP,
+		translatable: true,
+		group: ComponentPropertyGroup.ADVANCED,
+	},
 
 	{
 		name: 'autoFocus',

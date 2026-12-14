@@ -36,7 +36,7 @@ import useDefinition from '../util/useDefinition';
 import { flattenUUID } from '../util/uuid';
 import { propertiesDefinition, stylePropertiesDefinition } from './arrayRepeaterProperties';
 import { putDataInObject } from '../util/putDataInObject';
-import { repeaterItemProps } from './repeaterItemProps';
+import { repeaterItemProps, repeaterListProps } from './repeaterItemProps';
 
 export default function ArrayRepeaterComponent(props: Readonly<ComponentProps>) {
 	const {
@@ -77,6 +77,8 @@ export default function ArrayRepeaterComponent(props: Readonly<ComponentProps>) 
 			newKeyStrategy,
 			minimizeReRender,
 			plainItems,
+			ariaRole,
+			accessibleName,
 		} = {},
 		stylePropertiesWithPseudoStates,
 	} = useDefinition(
@@ -434,6 +436,7 @@ export default function ArrayRepeaterComponent(props: Readonly<ComponentProps>) 
 						orderValue,
 						newKeyStrategy,
 						plainItems,
+						ariaRole,
 					}),
 				)}
 			</>
@@ -465,7 +468,7 @@ export default function ArrayRepeaterComponent(props: Readonly<ComponentProps>) 
 		<div
 			className={`comp compArrayRepeater _${layout}`}
 			style={styleProperties.comp}
-			role="none"
+			{...repeaterListProps(ariaRole, accessibleName)}
 			onDragOver={hasDrop ? e => e.preventDefault() : undefined}
 			onDrop={
 				hasDrop
@@ -558,6 +561,7 @@ function createRepeaterItem({
 	orderValue,
 	newKeyStrategy,
 	plainItems,
+	ariaRole,
 }: {
 	pageDefinition: PageDefinition;
 	firstchild: any;
@@ -599,6 +603,7 @@ function createRepeaterItem({
 	orderValue: string;
 	newKeyStrategy: string;
 	plainItems?: boolean;
+	ariaRole?: string;
 }) {
 	if (valuesMap && filterCondition) {
 		dvExtractor.setData(repeaterData[index][1]);
@@ -698,7 +703,7 @@ function createRepeaterItem({
 
 	return (
 		<div
-			{...repeaterItemProps(plainItems)}
+			{...repeaterItemProps(plainItems, ariaRole)}
 			key={indKeys.current.array[index] || `repeater_${index}`}
 			data-key={`${indKeys.current.array[index]}`}
 			className={`repeaterProperties ${readOnly ? 'disabled' : ''}`}
