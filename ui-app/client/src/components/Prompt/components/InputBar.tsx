@@ -8,6 +8,7 @@ import { Attachment } from '../attachments';
 import AttachmentThumb from './AttachmentThumb';
 import { AttachSourceMenu } from './AttachSourceMenu';
 import { attachAccept, uploadVideo, videoMimeType, videoTooLargeMessage } from '../videoUpload';
+import { shouldRefocusInput } from '../inputRefocus';
 
 // Matches the textarea's max-height in PromptStyle; past this the box stops
 // growing and starts scrolling.
@@ -139,9 +140,13 @@ export function InputBar({
 		ta.style.overflowY = ta.scrollHeight > MAX_INPUT_HEIGHT ? 'auto' : 'hidden';
 	}, [text]);
 
-	// Re-focus input when streaming completes
+	// Re-focus input when streaming completes, unless the focus is on a control outside the chat (ADZ-2015)
 	useEffect(() => {
-		if (!isStreaming && textareaRef.current) {
+		if (
+			!isStreaming &&
+			textareaRef.current &&
+			shouldRefocusInput(document.activeElement, textareaRef.current)
+		) {
 			textareaRef.current.focus();
 		}
 	}, [isStreaming]);
