@@ -135,7 +135,7 @@ export default function FileSelector({
         flex-direction: row;
         justify-content: space-between;
         align-items:center;
-        height: 50px;
+        height: 100%;
         padding:0px 5px 0px 21px;
 
         }
@@ -154,7 +154,7 @@ export default function FileSelector({
         flex-direction: row;
         justify-content: center;
         align-items: center;
-        height:50px;
+        height: 100%;
         }
 
     ${PREFIX} ._progressBarUploadButton {
@@ -199,6 +199,7 @@ export default function FileSelector({
         flex-direction: row;
         justify-content: space-between;
         align-items: center;
+        height: 100%;
         }
     ${PREFIX} ._progressBarFileUploadText{
         font: 500 14px/14px Inter;
