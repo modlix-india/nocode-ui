@@ -126,3 +126,16 @@ test('Reset to defaults clears the kept filters too', async () => {
 	await leaveAndComeBack('memory3');
 	expect(period().value).toBe('');
 });
+
+test('LZT-3009: a kept quick filter pick shows its name after coming back, not its id', async () => {
+	sessionStorage.setItem(
+		dashboardFiltersKey('CxZump.reportCatalog', 'memory4'),
+		JSON.stringify({ quick: { productId: ['p3'] } }),
+	);
+	await open('memory4');
+	const texts = ([...document.body.querySelectorAll('button._rpBtn')] as HTMLButtonElement[]).map(
+		b => b.textContent ?? '',
+	);
+	expect(texts.some(t => t.includes('Lake View'))).toBe(true);
+	expect(texts.some(t => t.trim() === 'p3')).toBe(false);
+});
