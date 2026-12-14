@@ -354,27 +354,39 @@ export function MultiPick({
 	const lastKey = useRef(optionsKey);
 	const popRef = useRef<HTMLDivElement>(null);
 	const ref = useDismiss(open, () => setOpen(false), popRef);
+	// The load in flight, if any: opening the list while it runs reuses it instead of asking again.
+	const inFlight = useRef<Promise<PickOption[]> | null>(null);
 	useEffect(() => {
 		if (lastKey.current === optionsKey) return;
 		lastKey.current = optionsKey;
+		inFlight.current = null; // a load for the old key is stale: its answer is dropped
 		setOptions(undefined);
 		setFailed(false);
 	}, [optionsKey]);
+	// The choices load when the list opens, and also at once (list closed) when picks are already set, for example
+	// picks restored after leaving the dashboard and coming back (LZT-3009): the button then reads the picked name,
+	// never its raw id. A failed load while closed is not retried until the list opens.
+	const hasPicks = values.length > 0;
 	useEffect(() => {
-		if (!open || options) return;
-		let alive = true;
-		loadOptions().then(
+		if (options || inFlight.current || (!open && (!hasPicks || failed))) return;
+		const p = loadOptions();
+		inFlight.current = p;
+		p.then(
 			o => {
-				if (!alive) return;
+				if (inFlight.current !== p) return;
+				inFlight.current = null;
 				o.forEach(e => seenLabels.current.set(String(e.value), e.label));
 				setOptions(o);
 			},
-			() => alive && setFailed(true),
+			() => {
+				if (inFlight.current !== p) return;
+				inFlight.current = null;
+				setFailed(true);
+			},
 		);
-		return () => {
-			alive = false;
-		};
-	}, [open, options, loadOptions]);
+		// `failed` is read, not a dependency: a failure must not start another load by itself.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [open, options, loadOptions, hasPicks]);
 	const selected = new Set(values.map(String));
 	const q = query.trim().toLowerCase();
 	// A ticked choice stays listed while a search is on, so a second pick adds to the first.
