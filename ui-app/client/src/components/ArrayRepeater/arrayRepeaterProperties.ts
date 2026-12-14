@@ -229,6 +229,29 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 			'When this option is set to true, each repeated item is a plain container: it is not a Tab stop and is not announced as a button. Use it when the items hold their own buttons, links or fields, or can be empty. Off by default (every item is a Tab stop).',
 		defaultValue: false,
 	},
+	{
+		name: 'ariaRole',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Announce as',
+		group: ComponentPropertyGroup.ADVANCED,
+		description:
+			'List: screen readers announce the repeater as a list and count its items (role list, each plain item a list item). Needs Plain items for the items. Not announced by default.',
+		editor: ComponentPropertyEditor.ENUM,
+		defaultValue: 'NONE',
+		enumValues: [
+			{ name: 'NONE', displayName: 'Not announced', description: 'role none (default).' },
+			{ name: 'LIST', displayName: 'List', description: 'role list, items role listitem.' },
+		],
+	},
+	{
+		name: 'accessibleName',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Accessible name',
+		group: ComponentPropertyGroup.ADVANCED,
+		description:
+			'The name screen readers announce for the repeater (aria-label), such as "Products" for a list of product tiles. Empty: none.',
+		translatable: true,
+	},
 	COMMON_COMPONENT_PROPERTIES.layout,
 	COMMON_COMPONENT_PROPERTIES.readOnly,
 	COMMON_COMPONENT_PROPERTIES.visibility,
