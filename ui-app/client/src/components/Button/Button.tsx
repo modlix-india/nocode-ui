@@ -26,6 +26,7 @@ import { IconHelper } from '../util/IconHelper';
 import getSrcUrl from '../util/getSrcUrl';
 import { findPropertyDefinitions } from '../util/lazyStylePropertyUtil';
 import { useComponentShortcut } from '../../shortcuts/useComponentShortcut';
+import { buttonAriaProps } from './buttonAria';
 
 function ButtonComponent(props: Readonly<ComponentProps>) {
 	const pageExtractor = PageStoreExtractor.getForContext(props.context.pageName);
@@ -57,6 +58,7 @@ function ButtonComponent(props: Readonly<ComponentProps>) {
 			shortcutScope,
 			shortcutPriority,
 			shortcutGroup,
+			expanded,
 		} = {},
 		stylePropertiesWithPseudoStates,
 	} = useDefinition(
@@ -489,6 +491,7 @@ function ButtonComponent(props: Readonly<ComponentProps>) {
 			onBlur={stylePropertiesWithPseudoStates?.focus ? () => setFocus(false) : undefined}
 			title={`${label ?? ''}${shortcutTooltip ?? ''}`}
 			aria-keyshortcuts={shortcutAria}
+			{...buttonAriaProps(expanded)}
 			data-analytics-label={analyticsLabel || undefined}
 		>
 			<HelperComponent

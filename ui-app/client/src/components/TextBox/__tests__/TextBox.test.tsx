@@ -714,3 +714,22 @@ describe('On Escape', () => {
 		expect(runEventMock).not.toHaveBeenCalled();
 	});
 });
+
+// ── ADZ-2015: Accessible name ────────────────────────────────────────────────
+
+describe('Accessible name', () => {
+	test('names the input with aria-label', () => {
+		render({
+			valueType: 'text',
+			designType: '_default',
+			placeholder: 'Search 9 products',
+			accessibleName: 'Find a product',
+		});
+		expect(input().getAttribute('aria-label')).toBe('Find a product');
+	});
+
+	test('without it the input has no aria-label', () => {
+		render({ valueType: 'text', designType: '_default', placeholder: 'Search 9 products' });
+		expect(input().hasAttribute('aria-label')).toBe(false);
+	});
+});
