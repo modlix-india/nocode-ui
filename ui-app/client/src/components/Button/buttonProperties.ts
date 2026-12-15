@@ -108,6 +108,14 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		description: "Button's active image to be displayed on right of label.",
 		editor: ComponentPropertyEditor.IMAGE,
 	},
+	{
+		name: 'expanded',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Expanded',
+		description:
+			'For a button that shows or hides something (Show all / Show fewer, a section): true while it is shown, false while it is hidden (aria-expanded). Empty: not announced.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
 	COMMON_COMPONENT_PROPERTIES.readOnly,
 	COMMON_COMPONENT_PROPERTIES.visibility,
 	{

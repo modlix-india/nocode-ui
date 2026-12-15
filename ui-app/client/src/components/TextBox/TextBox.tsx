@@ -145,6 +145,7 @@ function TextBox(props: Readonly<ComponentProps>) {
 			onEnter,
 			validation,
 			placeholder,
+			accessibleName,
 			messageDisplay,
 			autoComplete,
 			onClear,
@@ -843,6 +844,7 @@ function TextBox(props: Readonly<ComponentProps>) {
 				analyticsLabel={analyticsLabel}
 				inputRef={inputRef}
 				ariaKeyShortcuts={shortcutAria}
+				ariaLabel={accessibleName || undefined}
 				shortcutTooltip={shortcutTooltip}
 				shortcutHint={shortcutHint?.(computedStyles.shortcutHint)}
 				onEditRequest={(editMode, cancel) => {
