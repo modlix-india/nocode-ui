@@ -93,3 +93,82 @@ export function fromPeriod(period: string | undefined | null): {
 	if (total % 60 === 0) return { amount: total / 60, unit: 'hours' };
 	return { amount: total, unit: 'minutes' };
 }
+
+// ───────────────────────── a wait until a worked out time (LZT-3031) ─────────────────────────
+
+/** An offset as the wait-until panel edits it: before or after, a number and a unit. */
+export interface Offset {
+	before: boolean;
+	amount: number;
+	unit: PeriodUnit;
+}
+
+/** "-PT24H" -> 24 hours before; "P1D" -> 1 day after; nothing (or not a period) -> undefined. */
+export function parseOffset(offset: string | undefined | null): Offset | undefined {
+	if (!offset || typeof offset !== 'string') return undefined;
+	const s = offset.trim();
+	const before = s.startsWith('-');
+	const body = s.replace(/^[-+]/, '');
+	const total = periodMinutes(body);
+	if (total === undefined || total === 0) return undefined;
+	const { amount, unit } = periodAsWritten(body);
+	return { before, amount, unit };
+}
+
+/**
+ * A period in the one unit it was written in, so "PT24H" stays 24 hours (where `fromPeriod`
+ * reads 1 day); a period of several units is read as `fromPeriod` reads it.
+ */
+export function periodAsWritten(period: string | undefined | null): {
+	amount: number;
+	unit: PeriodUnit;
+} {
+	const p = parsePeriod(period);
+	if (p && !p.weeks && !p.seconds) {
+		const set = [
+			[p.days, 'days'],
+			[p.hours, 'hours'],
+			[p.minutes, 'minutes'],
+		].filter(([n]) => n) as Array<[number, PeriodUnit]>;
+		if (set.length === 1 && Number.isInteger(set[0][0]))
+			return { amount: set[0][0], unit: set[0][1] };
+	}
+	return fromPeriod(period);
+}
+
+/** The ISO period the engine reads: (true, 24, 'hours') -> "-PT24H". */
+export function toOffset(before: boolean, amount: number, unit: PeriodUnit): string {
+	return `${before ? '-' : ''}${toPeriod(amount, unit)}`;
+}
+
+const pluralUnit = (n: number, unit: PeriodUnit) =>
+	`${n} ${n === 1 ? unit.replace(/s$/, '') : unit}`;
+
+/** "24 hours before", "the day before" (with a clock time), "30 minutes after". */
+export function offsetToWords(o: Offset, withClock: boolean): string {
+	const side = o.before ? 'before' : 'after';
+	if (withClock && o.unit === 'days' && o.amount === 1) return `the day ${side}`;
+	return `${pluralUnit(o.amount, o.unit)} ${side}`;
+}
+
+/** A clock time as the engine stores it: "18:00", or undefined when it is not one. */
+export function parseClock(text: string | undefined | null): { h: number; m: number } | undefined {
+	const m = /^(\d{1,2}):(\d{2})$/.exec(String(text ?? '').trim());
+	if (!m) return undefined;
+	const h = Number(m[1]);
+	const min = Number(m[2]);
+	if (h > 23 || min > 59) return undefined;
+	return { h, m: min };
+}
+
+/** "18:00" -> "6:00 PM", "00:30" -> "12:30 AM"; the text itself when it is not a clock time. */
+export function clockToWords(text: string | undefined | null): string {
+	const c = parseClock(text);
+	if (!c) return String(text ?? '');
+	const half = c.h >= 12 ? 'PM' : 'AM';
+	const h12 = c.h % 12 === 0 ? 12 : c.h % 12;
+	return `${h12}:${String(c.m).padStart(2, '0')} ${half}`;
+}
+
+/** Quiet hours a wait-until step gets when they are switched on: 9 PM to 8 AM. */
+export const DEFAULT_QUIET = { from: '21:00', to: '08:00' };
