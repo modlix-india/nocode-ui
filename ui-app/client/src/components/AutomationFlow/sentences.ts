@@ -10,7 +10,7 @@ import {
 	TRIGGER_KEY,
 	Variable,
 } from './automationTypes';
-import { periodToWords } from './period';
+import { clockToWords, offsetToWords, parseOffset, periodToWords } from './period';
 
 /**
  * One piece of a card's sentence: plain words, or a chosen value drawn as a
@@ -75,7 +75,7 @@ export function nodeTitle(doc: AutomationDoc, catalog: Catalog | undefined, key:
 		const act = findAction(catalog, node.action);
 		return act?.title ?? node.action ?? key;
 	}
-	if (node.type === 'WAIT') return 'Wait';
+	if (node.type === 'WAIT') return node.untilTime ? 'Wait until a date and time' : 'Wait';
 	if (node.type === 'CHECK') return 'Check';
 	if (node.type === 'SPLIT') return 'At the same time';
 	if (node.type === 'END') return 'End';
@@ -108,15 +108,31 @@ export function variablesFor(
 		if (node?.type !== 'ACTION' || !before.has(key)) continue;
 		const act = findAction(catalog, node.action);
 		const stepTitle = node.title ?? act?.title ?? key;
-		for (const o of act?.outputs ?? [])
-			out.push({
-				path: `steps.${key}.${o.name}`,
-				label: o.label,
-				group: stepTitle,
-				type: o.type,
-			});
+		for (const o of act?.outputs ?? []) out.push(outputVariable(key, o, stepTitle));
 	}
 	return out;
+}
+
+/** A step's output as a variable: `steps.<key>.<name>`, with its choices when it has them. */
+function outputVariable(
+	key: string,
+	o: { name: string; label: string; type?: string; options?: any; dependsOn?: string },
+	stepTitle: string,
+): Variable {
+	return {
+		path: `steps.${key}.${o.name}`,
+		label: o.label,
+		group: stepTitle,
+		type: o.type,
+		...(o.options ? { options: o.options } : {}),
+		...(o.dependsOn ? { dependsOn: `steps.${key}.${o.dependsOn}` } : {}),
+	};
+}
+
+/** Whether a variable holds a date, or a date and time: what a wait-until step may start from. */
+export function isTimeVariable(v: Variable): boolean {
+	const t = String(v.type ?? '').toUpperCase();
+	return ['DATE', 'LOCALDATE', 'DATETIME', 'TIMESTAMP', 'LOCALDATETIME', 'DATE_TIME'].includes(t);
 }
 
 /** Every variable anywhere in the document: what a chip may need a label for. */
@@ -126,8 +142,7 @@ export function allVariables(doc: AutomationDoc, catalog: Catalog | undefined): 
 		if (node?.type !== 'ACTION') continue;
 		const act = findAction(catalog, node.action);
 		const stepTitle = node.title ?? act?.title ?? key;
-		for (const o of act?.outputs ?? [])
-			out.push({ path: `steps.${key}.${o.name}`, label: o.label, group: stepTitle });
+		for (const o of act?.outputs ?? []) out.push(outputVariable(key, o, stepTitle));
 	}
 	// Inside a wait-for-event filter the event's own fields are `event.<name>`.
 	for (const node of Object.values(doc.nodes ?? {})) {
@@ -470,11 +485,47 @@ function waitSegments(
 		}
 		return segs;
 	}
+	if (node.untilTime) return untilTimeSegments(node, vars);
 	if (node.until) {
 		return [{ text: 'until ' }, { text: valueToWords(node.until, vars), chip: true }];
 	}
 	if (node.for) return [{ text: periodToWords(node.for), chip: true }];
 	return [{ text: 'how long', chip: true, empty: true }];
+}
+
+/**
+ * A wait until a worked out time, in words (LZT-3031): "until 24 hours before Appointment time
+ * (skip if passed)", "until the day before Appointment time at 6:00 PM".
+ */
+function untilTimeSegments(node: AutomationNode, vars: Variable[]): Segment[] {
+	const u = node.untilTime ?? {};
+	const from = String(u.from ?? '').trim();
+	// The engine's run scope names the trigger's data `trigger`; `event.` is read the same way here.
+	const fromWords = from
+		? valueToWords(from.replace(/^\{\{\s*event\./, '{{trigger.'), vars) ||
+			valueToWords(from, vars)
+		: '';
+	const field: Segment = fromWords
+		? { text: fromWords, chip: true }
+		: { text: 'a date and time', chip: true, empty: true };
+	const off = parseOffset(u.offset);
+	const at = String(u.at ?? '').trim();
+	const segs: Segment[] = [{ text: 'until ' }];
+	if (off) {
+		segs.push({ text: offsetToWords(off, !!at), chip: true });
+		segs.push({ text: ' ' });
+	} else if (at) segs.push({ text: 'the day of ' });
+	segs.push(field);
+	if (at) {
+		segs.push({ text: ' at ' });
+		segs.push({ text: clockToWords(at), chip: true });
+	}
+	if (u.quiet?.from && u.quiet?.to)
+		segs.push({
+			text: `, outside ${clockToWords(u.quiet.from)} to ${clockToWords(u.quiet.to)}`,
+		});
+	if (node.ifPassed === 'skip') segs.push({ text: ' (skip if passed)' });
+	return segs;
 }
 
 /** A wait's name that only spells out a time: "Wait 1 day", "Wait 2 days", "Wait 1 hour and 30 minutes". */
