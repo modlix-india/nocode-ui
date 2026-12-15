@@ -178,6 +178,7 @@ function AsideSheet({ children, onClose }: { children: React.ReactNode; onClose?
 const INSERT_CHOICES: Array<{ kind: InsertKind; label: string }> = [
 	{ kind: 'ACTION', label: 'Do something' },
 	{ kind: 'WAIT', label: 'Wait' },
+	{ kind: 'WAIT_UNTIL', label: 'Wait until a date and time' },
 	{ kind: 'CHECK', label: 'Check' },
 	{ kind: 'SPLIT', label: 'Do at the same time' },
 	{ kind: 'END', label: 'End' },
@@ -461,12 +462,26 @@ function BranchBlock({ ctx, item }: { ctx: Ctx; item: BranchItem }) {
 			>
 				{ctx.slot?.('lanes')}
 				{item.lanes.map((lane, i) => {
+					// A skipping wait (LZT-3031) names its branch only when it left by "missed";
+					// once it is done without one, it went on by the normal way.
+					const waitLeft =
+						item.type === 'WAIT' &&
+						reached &&
+						(!!taken || ctx.run?.byNode[item.key]?.state === 'done');
 					const isTaken =
 						item.type === 'SPLIT'
 							? reached
-							: !!taken &&
-								String(taken).toLowerCase() === String(lane.branch).toLowerCase();
-					const notTaken = ctx.mode === 'run' && reached && !isTaken;
+							: item.type === 'WAIT'
+								? waitLeft &&
+									String(taken ?? '').toLowerCase() === String(lane.branch ?? '')
+								: !!taken &&
+									String(taken).toLowerCase() ===
+										String(lane.branch).toLowerCase();
+					const notTaken =
+						ctx.mode === 'run' &&
+						reached &&
+						!isTaken &&
+						(item.type !== 'WAIT' || waitLeft);
 					return (
 						<div
 							key={`${lane.label}-${i}`}

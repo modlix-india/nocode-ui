@@ -11,13 +11,24 @@ import {
 	TRIGGER_KEY,
 	Variable,
 } from './automationTypes';
-import { cloneDoc, updateNode } from './editOps';
-import { fromPeriod, PERIOD_TOO_SHORT, periodAmount, PeriodUnit, toPeriod } from './period';
+import { cloneDoc, setIfPassed, updateNode } from './editOps';
+import {
+	DEFAULT_QUIET,
+	fromPeriod,
+	parseClock,
+	parseOffset,
+	PERIOD_TOO_SHORT,
+	periodAmount,
+	periodAsWritten,
+	PeriodUnit,
+	toPeriod,
+} from './period';
 import {
 	conditionToWords,
 	findAction,
 	findTrigger,
 	isGroup,
+	isTimeVariable,
 	nodeTitle,
 	OPERATORS,
 	operatorNeedsValue,
@@ -385,20 +396,23 @@ function PeriodInput({
 	value,
 	onChange,
 	label,
+	read = fromPeriod,
 }: {
 	value?: string;
 	onChange: (p: string) => void;
 	label: string;
+	/** How the stored period becomes the box's number and unit. */
+	read?: typeof fromPeriod;
 }) {
 	// The box keeps what is typed, so an emptied or 0 box shows the problem
 	// instead of saving a zero wait; only a real wait goes back to the document.
-	const [text, setText] = useState(() => String(fromPeriod(value).amount));
-	const [unit, setUnit] = useState<PeriodUnit>(() => fromPeriod(value).unit);
+	const [text, setText] = useState(() => String(read(value).amount));
+	const [unit, setUnit] = useState<PeriodUnit>(() => read(value).unit);
 	const sent = useRef(value);
 	useEffect(() => {
 		if (value === sent.current) return;
 		sent.current = value;
-		const p = fromPeriod(value);
+		const p = read(value);
 		setText(String(p.amount));
 		setUnit(p.unit);
 	}, [value]);
@@ -490,7 +504,10 @@ function ConditionRow({
 		: undefined;
 	const args = dep
 		? depLeaf
-			? { [dep.replace(/^(trigger|event)\./, '')]: depLeaf.value }
+			? {
+					[dep.replace(/^(trigger|event)\./, '').replace(/^steps\.[^.]+\./, '')]:
+						depLeaf.value,
+				}
 			: {}
 		: undefined;
 	const kind = operatorKind(leaf.operator);
@@ -1024,27 +1041,59 @@ function ActionPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 	);
 }
 
-type WaitKind = 'for' | 'until' | 'event';
+type WaitKind = 'for' | 'until' | 'event' | 'time';
 
 function WaitPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 	const node = doc.nodes![nodeKey];
-	const kind: WaitKind = node.untilEvent ? 'event' : node.until !== undefined ? 'until' : 'for';
+	const kind: WaitKind = node.untilTime
+		? 'time'
+		: node.untilEvent
+			? 'event'
+			: node.until !== undefined
+				? 'until'
+				: 'for';
 	const vars = variablesFor(doc, catalog, nodeKey);
 	const set = (patch: Partial<AutomationNode>) =>
 		onChange(retitleWait(doc, updateNode(doc, nodeKey, patch), catalog, nodeKey, vars));
+	// Leaving "until a date and time" takes its "If the time had passed" way out with it.
+	const setOther = (patch: Partial<AutomationNode>) =>
+		onChange(
+			retitleWait(
+				doc,
+				updateNode(setIfPassed(doc, nodeKey, 'now'), nodeKey, {
+					...patch,
+					untilTime: undefined,
+					ifPassed: undefined,
+				}),
+				catalog,
+				nodeKey,
+				vars,
+			),
+		);
 	const pick = (k: WaitKind) => {
 		if (k === kind) return;
 		if (k === 'for')
-			set({ for: 'P1D', until: undefined, untilEvent: undefined, timeout: undefined });
+			setOther({ for: 'P1D', until: undefined, untilEvent: undefined, timeout: undefined });
 		if (k === 'until')
-			set({
+			setOther({
 				until: vars[0] ? asPath(vars[0].path) : '',
 				for: undefined,
 				untilEvent: undefined,
 				timeout: undefined,
 			});
 		if (k === 'event')
-			set({ untilEvent: { key: '' }, timeout: 'P2D', for: undefined, until: undefined });
+			setOther({ untilEvent: { key: '' }, timeout: 'P2D', for: undefined, until: undefined });
+		if (k === 'time') {
+			const first = vars.find(isTimeVariable);
+			set({
+				untilTime: { from: first ? asPath(first.path) : '' },
+				ifPassed: 'now',
+				for: undefined,
+				until: undefined,
+				untilEvent: undefined,
+				timeout: undefined,
+			});
+		}
 	};
 	const name = useId();
 	const ev = findTrigger(catalog, node.untilEvent?.key);
@@ -1064,6 +1113,7 @@ function WaitPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 					[
 						['for', 'For a while'],
 						['until', 'Until a date in the record'],
+						['time', 'Until a date and time, before or after'],
 						['event', 'Until something happens'],
 					] as Array<[WaitKind, string]>
 				).map(([k, label]) => (
@@ -1087,6 +1137,15 @@ function WaitPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 						onChange={p => set({ for: p })}
 					/>
 				</div>
+			)}
+			{kind === 'time' && (
+				<UntilTimeForm
+					doc={doc}
+					catalog={catalog}
+					nodeKey={nodeKey}
+					vars={vars}
+					onChange={onChange}
+				/>
 			)}
 			{kind === 'until' && (
 				<Field label="Until">
@@ -1160,6 +1219,193 @@ function WaitPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 					</div>
 				</>
 			)}
+		</>
+	);
+}
+
+/** A clock time box ("18:00"); only a whole time goes back to the document. */
+function ClockInput({
+	value,
+	onChange,
+	label,
+}: {
+	value?: string;
+	onChange: (v: string) => void;
+	label: string;
+}) {
+	return (
+		<input
+			className="_afInput _afClock"
+			type="time"
+			aria-label={label}
+			value={parseClock(value) ? String(value).padStart(5, '0') : ''}
+			onChange={e => {
+				if (parseClock(e.target.value)) onChange(e.target.value);
+			}}
+		/>
+	);
+}
+
+type OffsetSide = 'none' | 'before' | 'after';
+
+/**
+ * "Wait until a date and time" (LZT-3031): a date and time of the run, an offset before or
+ * after it, an optional clock time and quiet hours, and what to do when that time has already
+ * passed. Saves the WAIT's `untilTime` and `ifPassed` exactly as engine-spec.md reads them.
+ */
+function UntilTimeForm({
+	doc,
+	catalog,
+	nodeKey,
+	vars,
+	onChange,
+}: Pick<PanelProps, 'doc' | 'catalog' | 'nodeKey' | 'onChange'> & { vars: Variable[] }) {
+	const node = doc.nodes![nodeKey];
+	const u = node.untilTime ?? {};
+	const times = vars.filter(isTimeVariable);
+	const chosen = pathOf(u.from);
+	// The engine's run scope names the trigger's data `trigger`; `event.` reads the same field.
+	const chosenAs = chosen.replace(/^event\./, 'trigger.');
+	const known = times.some(v => v.path === chosenAs);
+	const off = parseOffset(u.offset);
+	const side: OffsetSide = off ? (off.before ? 'before' : 'after') : 'none';
+	const name = useId();
+	const setUntil = (patch: Partial<NonNullable<AutomationNode['untilTime']>>) => {
+		const next: Record<string, any> = { ...u, ...patch };
+		for (const [k, v] of Object.entries(patch)) if (v === undefined) delete next[k];
+		onChange(
+			retitleWait(doc, updateNode(doc, nodeKey, { untilTime: next }), catalog, nodeKey, vars),
+		);
+	};
+	const setPassed = (p: 'skip' | 'now') =>
+		onChange(retitleWait(doc, setIfPassed(doc, nodeKey, p), catalog, nodeKey, vars));
+	const period = off ? toPeriod(off.amount, off.unit) : 'PT24H';
+	return (
+		<>
+			<Field
+				label="Date and time"
+				hint={
+					times.length
+						? undefined
+						: 'Nothing before this step holds a date and time yet. A trigger or a step that has one (such as an appointment) offers it here.'
+				}
+			>
+				<select
+					className="_afSelect"
+					value={known ? chosenAs : chosen}
+					onChange={e => setUntil({ from: e.target.value ? asPath(e.target.value) : '' })}
+				>
+					<option value="">Choose…</option>
+					{times.map(v => (
+						<option key={v.path} value={v.path}>
+							{pickLabel(v)}
+						</option>
+					))}
+					{chosen && !known && <option value={chosen}>{chosen}</option>}
+				</select>
+			</Field>
+			<div className="_afField">
+				<span className="_afFieldLabel">When</span>
+				<select
+					className="_afSelect"
+					aria-label="When: before or after"
+					value={side}
+					onChange={e => {
+						const s2 = e.target.value as OffsetSide;
+						if (s2 === 'none') setUntil({ offset: undefined });
+						else setUntil({ offset: `${s2 === 'before' ? '-' : ''}${period}` });
+					}}
+				>
+					<option value="none">At that time</option>
+					<option value="before">Before it</option>
+					<option value="after">After it</option>
+				</select>
+				{off && (
+					<PeriodInput
+						label={side === 'before' ? 'How long before' : 'How long after'}
+						read={periodAsWritten}
+						value={period}
+						onChange={p => setUntil({ offset: `${off.before ? '-' : ''}${p}` })}
+					/>
+				)}
+			</div>
+			<div className="_afField">
+				<label className="_afRadio">
+					<input
+						type="checkbox"
+						checked={!!u.at}
+						onChange={e => setUntil({ at: e.target.checked ? '18:00' : undefined })}
+					/>
+					At a time of day
+				</label>
+				{u.at && (
+					<ClockInput
+						label="Time of day"
+						value={u.at}
+						onChange={at => setUntil({ at })}
+					/>
+				)}
+			</div>
+			<div className="_afField">
+				<label className="_afRadio">
+					<input
+						type="checkbox"
+						checked={!!u.quiet}
+						onChange={e =>
+							setUntil({ quiet: e.target.checked ? { ...DEFAULT_QUIET } : undefined })
+						}
+					/>
+					Not in quiet hours
+				</label>
+				{u.quiet && (
+					<>
+						<span className="_afPeriod">
+							<ClockInput
+								label="Quiet hours from"
+								value={u.quiet.from}
+								onChange={from => setUntil({ quiet: { ...u.quiet, from } })}
+							/>
+							<span className="_afHint">to</span>
+							<ClockInput
+								label="Quiet hours to"
+								value={u.quiet.to}
+								onChange={to => setUntil({ quiet: { ...u.quiet, to } })}
+							/>
+						</span>
+						<span className="_afHint">
+							A time inside these hours moves to when they end.
+						</span>
+					</>
+				)}
+			</div>
+			<div
+				className="_afField"
+				role="radiogroup"
+				aria-label="If that time has already passed"
+			>
+				<span className="_afFieldLabel">If that time has already passed</span>
+				{(
+					[
+						['now', 'Go on now'],
+						['skip', 'Skip the steps after it'],
+					] as Array<['now' | 'skip', string]>
+				).map(([k, label]) => (
+					<label key={k} className="_afRadio">
+						<input
+							type="radio"
+							name={name}
+							checked={(node.ifPassed ?? 'now') === k}
+							onChange={() => setPassed(k)}
+						/>
+						{label}
+					</label>
+				))}
+				{node.ifPassed === 'skip' && (
+					<span className="_afHint">
+						Steps added under &quot;If the time had passed&quot; run instead.
+					</span>
+				)}
+			</div>
 		</>
 	);
 }
