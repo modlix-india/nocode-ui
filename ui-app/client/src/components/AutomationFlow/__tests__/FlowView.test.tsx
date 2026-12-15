@@ -183,7 +183,13 @@ describe('FlowView', () => {
 			b => b.textContent,
 		);
 		// End is not offered between WHEN and the first step: it would cut the flow
-		expect(labels).toEqual(['Do something', 'Wait', 'Check', 'Do at the same time']);
+		expect(labels).toEqual([
+			'Do something',
+			'Wait',
+			'Wait until a date and time',
+			'Check',
+			'Do at the same time',
+		]);
 		click(Array.from(menu.querySelectorAll('button')).find(b => b.textContent === 'Wait'));
 		expect(selectedNew).toBe('step7');
 		expect(latest?.start).toBe('step7');
@@ -257,7 +263,8 @@ describe('AutomationFlow page component', () => {
 		const radios = Array.from(
 			panel.querySelectorAll('input[type="radio"]'),
 		) as HTMLInputElement[];
-		expect(radios.map(r => r.checked)).toEqual([false, false, true]);
+		// For a while, until a date in the record, until a date and time (LZT-3031), until something happens.
+		expect(radios.map(r => r.checked)).toEqual([false, false, false, true]);
 	});
 	it('panel edits write the document at once and run On Change after a pause', () => {
 		jest.useFakeTimers();
