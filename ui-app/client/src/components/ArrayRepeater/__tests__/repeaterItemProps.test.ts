@@ -1,4 +1,4 @@
-import { repeaterItemProps } from '../repeaterItemProps';
+import { repeaterItemProps, repeaterListProps } from '../repeaterItemProps';
 import { propertiesDefinition } from '../arrayRepeaterProperties';
 
 describe('repeaterItemProps', () => {
@@ -13,11 +13,41 @@ describe('repeaterItemProps', () => {
 
 	it('makes the items plain containers with plainItems', () => {
 		expect(repeaterItemProps(true)).toEqual({});
+		expect(repeaterItemProps(true, 'NONE')).toEqual({});
+	});
+
+	it('makes plain items list items of a LIST repeater', () => {
+		expect(repeaterItemProps(true, 'LIST')).toEqual({ role: 'listitem' });
+	});
+
+	it('leaves button items as they are in a LIST repeater', () => {
+		expect(repeaterItemProps(false, 'LIST').role).toBe('button');
 	});
 
 	it('declares plainItems off by default', () => {
 		const def = propertiesDefinition.find(e => e.name === 'plainItems');
 		expect(def).toBeDefined();
 		expect(def?.defaultValue).toBe(false);
+	});
+});
+
+describe('repeaterListProps', () => {
+	it('keeps the repeater unannounced by default', () => {
+		expect(repeaterListProps(undefined, undefined)).toEqual({ role: 'none' });
+		expect(repeaterListProps('NONE', undefined)).toEqual({ role: 'none' });
+	});
+
+	it('makes a named list with LIST', () => {
+		expect(repeaterListProps('LIST', 'Products')).toEqual({
+			role: 'list',
+			'aria-label': 'Products',
+		});
+	});
+
+	it('declares ariaRole NONE by default and an accessible name', () => {
+		const role = propertiesDefinition.find(e => e.name === 'ariaRole');
+		expect(role?.defaultValue).toBe('NONE');
+		expect(role?.enumValues?.map(e => e.name)).toEqual(['NONE', 'LIST']);
+		expect(propertiesDefinition.find(e => e.name === 'accessibleName')).toBeDefined();
 	});
 });

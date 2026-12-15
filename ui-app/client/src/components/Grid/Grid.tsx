@@ -81,6 +81,7 @@ function Grid(props: Readonly<ComponentProps>) {
 			keyboardClickable = false,
 			accessibleName,
 			pressed,
+			ariaRole,
 			dragToMove = false,
 			dragMemory = '_NONE',
 			dragInset = 4,
@@ -634,7 +635,7 @@ function Grid(props: Readonly<ComponentProps>) {
 				handleClick?.();
 			},
 			id: key,
-			...gridKeyboardProps(keyboardClickable, handleClick, accessibleName, pressed),
+			...gridKeyboardProps(keyboardClickable, handleClick, accessibleName, pressed, ariaRole),
 		},
 		[
 			<HelperComponent context={props.context} key={`${key}_hlp`} definition={definition} />,

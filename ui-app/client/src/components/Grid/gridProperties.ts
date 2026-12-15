@@ -43,6 +43,26 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.ADVANCED,
 	},
 	{
+		name: 'ariaRole',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Announce as',
+		description:
+			'What screen readers announce the grid as. List or Tab list: a container (role list / tablist; name it with Accessible name). Tab: a keyboard clickable grid that is one tab of the Tab list around it (aria-selected from Pressed, Left / Right / Home / End move between the tabs). Default: a keyboard clickable grid is a button, any other grid is not announced.',
+		group: ComponentPropertyGroup.ADVANCED,
+		editor: ComponentPropertyEditor.ENUM,
+		defaultValue: 'NONE',
+		enumValues: [
+			{
+				name: 'NONE',
+				displayName: 'Default',
+				description: 'Button when keyboard clickable, else nothing.',
+			},
+			{ name: 'LIST', displayName: 'List', description: 'role list.' },
+			{ name: 'TABLIST', displayName: 'Tab list', description: 'role tablist.' },
+			{ name: 'TAB', displayName: 'Tab', description: 'role tab, with Keyboard clickable.' },
+		],
+	},
+	{
 		name: 'dragData',
 		schema: SCHEMA_STRING_COMP_PROP,
 		group: ComponentPropertyGroup.ADVANCED,
