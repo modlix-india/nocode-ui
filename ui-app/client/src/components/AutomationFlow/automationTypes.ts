@@ -42,10 +42,31 @@ export interface AutomationNode {
 	until?: string;
 	untilEvent?: TriggerRef;
 	timeout?: string;
+	/** Wait until a time worked out from the run (LZT-3031): a date and time, moved by an offset. */
+	untilTime?: UntilTime;
+	/** What a WAIT does when its time has already passed: go on now (default) or leave by `missed`. */
+	ifPassed?: 'skip' | 'now';
 	// CHECK
 	condition?: ConditionGroup;
 	[key: string]: any;
 }
+
+/**
+ * A WAIT's `untilTime` (LZT-3031, engine-spec.md): `from` a date and time of the run
+ * (`{{trigger.x}}` or `{{steps.<step>.x}}`), moved by `offset` (an ISO period, a leading "-"
+ * means before), then set to the clock time `at` ("18:00") on that day, then moved out of the
+ * `quiet` hours to their end.
+ */
+export interface UntilTime {
+	from?: string;
+	offset?: string;
+	at?: string;
+	tz?: string;
+	quiet?: { from?: string; to?: string };
+}
+
+/** The branch a WAIT with `ifPassed: 'skip'` leaves by when its time had already passed. */
+export const MISSED_BRANCH = 'missed';
 
 export interface Transition {
 	from: string;
@@ -110,6 +131,10 @@ export interface CatalogOutput {
 	name: string;
 	label: string;
 	type?: string;
+	/** Where a condition on this output finds its choices (a stage, a person). */
+	options?: OptionsRef;
+	/** The name of a sibling output whose value narrows this output's options. */
+	dependsOn?: string;
 }
 
 export interface CatalogAction {

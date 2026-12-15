@@ -1,4 +1,4 @@
-import { AutomationDoc, AutomationNode, Transition } from './automationTypes';
+import { AutomationDoc, AutomationNode, MISSED_BRANCH, Transition } from './automationTypes';
 
 /**
  * The automation graph laid out as nested sequences of cards.
@@ -43,7 +43,7 @@ export interface BranchItem {
 	kind: 'branch';
 	key: string;
 	node: AutomationNode;
-	type: 'CHECK' | 'SPLIT';
+	type: BranchType;
 	lanes: Lane[];
 	/** Where the lanes meet again, if they do. */
 	mergeKey?: string;
@@ -59,6 +59,23 @@ export interface GotoItem {
 }
 
 export type FlowItem = CardItem | BranchItem | GotoItem;
+
+/** A node drawn with lanes: an IF, an AT THE SAME TIME, or a WAIT that skips when its time had passed. */
+export type BranchType = 'CHECK' | 'SPLIT' | 'WAIT';
+
+/** The label of a skipping wait's second way out (LZT-3031). */
+export const MISSED_LABEL = 'If the time had passed';
+
+/** A WAIT that leaves by the `missed` branch when its time had already passed (LZT-3031). */
+export function isSkippingWait(node: AutomationNode | undefined): boolean {
+	return node?.type === 'WAIT' && node.ifPassed === 'skip';
+}
+
+/** Whether a node is drawn with lanes, and which kind. */
+export function branchTypeOf(node: AutomationNode | undefined): BranchType | undefined {
+	if (node?.type === 'CHECK' || node?.type === 'SPLIT') return node.type;
+	return isSkippingWait(node) ? 'WAIT' : undefined;
+}
 
 export interface Seq {
 	items: FlowItem[];
@@ -98,14 +115,24 @@ function gapOf(t: Transition, i: number): Gap {
 }
 
 const isYes = (b: string | undefined) => String(b ?? '').toLowerCase() === 'yes';
+const isMissed = (b: string | undefined) => String(b ?? '').toLowerCase() === MISSED_BRANCH;
 
-/** The lanes a CHECK or SPLIT opens: [label, branch, transition] per lane. */
+/** The lanes a CHECK, SPLIT or skipping WAIT opens: [label, branch, transition] per lane. */
 export function lanesOf(
-	type: 'CHECK' | 'SPLIT',
+	type: BranchType,
 	key: string,
 	transitions: Transition[],
 ): Array<{ label: string; branch?: string; t?: [Transition, number] }> {
 	const outs = outgoing(transitions, key);
+	if (type === 'WAIT') {
+		// The normal way on is the unnamed branch; the second lane is the `missed` one.
+		const onTime = outs.find(([t]) => !isMissed(t.branch));
+		const missed = outs.find(([t]) => isMissed(t.branch));
+		return [
+			{ label: 'When the time comes', branch: undefined, t: onTime },
+			{ label: MISSED_LABEL, branch: MISSED_BRANCH, t: missed },
+		];
+	}
 	if (type === 'CHECK') {
 		const yes = outs.find(([t]) => isYes(t.branch));
 		const otherwise = outs.find(([t]) => !isYes(t.branch));
@@ -206,8 +233,8 @@ export function layoutAutomation(doc: AutomationDoc | undefined): FlowLayout {
 				continue;
 			}
 
-			if (node.type === 'CHECK' || node.type === 'SPLIT') {
-				const type = node.type;
+			const type = branchTypeOf(node);
+			if (type) {
 				const defs = lanesOf(type, cur, transitions);
 				const starts = defs.filter(d => d.t).map(d => d.t![0].to);
 				const merge = defs.every(d => d.t) ? findMerge(starts, closers) : undefined;
