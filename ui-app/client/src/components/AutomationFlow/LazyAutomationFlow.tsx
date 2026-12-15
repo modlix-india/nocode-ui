@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
 	addListenerAndCallImmediatelyWithChildrenActivity,
 	getPathFromLocation,
@@ -18,6 +18,7 @@ import { checkAutomation, loadCatalog } from './automationApi';
 import { AutomationDoc, AutomationRun, Catalog, CheckReport } from './automationTypes';
 import { FlowEditorPanel } from './FlowEditorPanel';
 import { FlowMode, FlowView } from './FlowView';
+import { withTriggerPaths } from './triggerPaths';
 
 /**
  * The page component: reads the document, catalog, run, check report and
@@ -66,7 +67,7 @@ export default function LazyAutomationFlow(props: Readonly<ComponentProps>) {
 	const checkPath = pathOf(bindingPath4);
 	const selectedPath = pathOf(bindingPath5);
 
-	const [doc, setDoc] = useState<AutomationDoc | undefined>();
+	const [rawDoc, setDoc] = useState<AutomationDoc | undefined>();
 	const [catalog, setCatalog] = useState<Catalog | undefined>();
 	const [run, setRun] = useState<AutomationRun | undefined>();
 	const [check, setCheck] = useState<CheckReport | undefined>();
@@ -109,15 +110,20 @@ export default function LazyAutomationFlow(props: Readonly<ComponentProps>) {
 	// A page that binds no catalog (the AppBuilder workspace) gets the app's own,
 	// fetched here from the document's app and client.
 	const [ownCatalog, setOwnCatalog] = useState<Catalog | undefined>();
-	const catalogApp = appCode || doc?.appCode;
+	const catalogApp = appCode || rawDoc?.appCode;
 	useEffect(() => {
 		if (catalogPath || !catalogApp) return;
 		let live = true;
-		loadCatalog(catalogApp, doc?.clientCode).then(c => live && setOwnCatalog(c));
+		loadCatalog(catalogApp, rawDoc?.clientCode).then(c => live && setOwnCatalog(c));
 		return () => {
 			live = false;
 		};
-	}, [catalogPath, catalogApp, doc?.clientCode]);
+	}, [catalogPath, catalogApp, rawDoc?.clientCode]);
+	const shownCatalog = catalogPath ? catalog : ownCatalog;
+
+	// A condition saved with a bare field name (`stage` for `trigger.stage`) is
+	// read with its prefix, so it shows its label and choices (LZT-3031).
+	const doc = useMemo(() => withTriggerPaths(rawDoc, shownCatalog), [rawDoc, shownCatalog]);
 
 	// Likewise the check: with no report bound, an edited flow is checked by the
 	// server a moment after the last change, and its cards are badged.
@@ -134,7 +140,6 @@ export default function LazyAutomationFlow(props: Readonly<ComponentProps>) {
 			clearTimeout(t);
 		};
 	}, [checkPath, editing, doc]);
-	const shownCatalog = catalogPath ? catalog : ownCatalog;
 	const shownCheck = checkPath ? check : ownCheck;
 
 	// Typing in the side panel changes the document on every key. The store is
@@ -154,6 +159,14 @@ export default function LazyAutomationFlow(props: Readonly<ComponentProps>) {
 		},
 		[docPath, context.pageName, select, fire, onChange],
 	);
+
+	// While editing, the prefixed names go back to the page once, so the next
+	// save writes them (the engine only finds `trigger.<name>`). No On Change:
+	// opening an automation does not save it.
+	useEffect(() => {
+		if (!editing || !docPath || !doc || doc === rawDoc) return;
+		setData(docPath, doc, context.pageName);
+	}, [editing, docPath, doc, rawDoc, context.pageName]);
 
 	const handleCardClick = useCallback(
 		(key: string) => {
