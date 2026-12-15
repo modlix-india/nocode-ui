@@ -1,5 +1,11 @@
-import { AutomationDoc, AutomationNode, NodeType, Transition } from './automationTypes';
-import { BranchItem, FlowItem, Gap, Seq, layoutAutomation, locate } from './layout';
+import {
+	AutomationDoc,
+	AutomationNode,
+	MISSED_BRANCH,
+	NodeType,
+	Transition,
+} from './automationTypes';
+import { BranchItem, FlowItem, Gap, Seq, branchTypeOf, layoutAutomation, locate } from './layout';
 
 /**
  * Edits on the document's graph. Each takes a document and answers a NEW one
@@ -8,7 +14,8 @@ import { BranchItem, FlowItem, Gap, Seq, layoutAutomation, locate } from './layo
  * remove reconnects what was on either side.
  */
 
-export type InsertKind = 'ACTION' | 'WAIT' | 'CHECK' | 'SPLIT' | 'END';
+/** `WAIT_UNTIL` is a WAIT until a date and time worked out from the run (LZT-3031). */
+export type InsertKind = 'ACTION' | 'WAIT' | 'WAIT_UNTIL' | 'CHECK' | 'SPLIT' | 'END';
 
 export function cloneDoc(doc: AutomationDoc | undefined): AutomationDoc {
 	const d: AutomationDoc = doc ? JSON.parse(JSON.stringify(doc)) : {};
@@ -37,6 +44,8 @@ function newNode(kind: InsertKind): AutomationNode {
 			return { type: 'ACTION', action: '', params: {} };
 		case 'WAIT':
 			return { type: 'WAIT', for: 'P1D' };
+		case 'WAIT_UNTIL':
+			return { type: 'WAIT', untilTime: { from: '' }, ifPassed: 'now' };
 		case 'CHECK':
 			return { type: 'CHECK', condition: { operator: 'AND', conditions: [] } };
 		case 'SPLIT':
@@ -126,7 +135,7 @@ export function removeNode(doc: AutomationDoc | undefined, key: string): Automat
 	const node = d.nodes![key];
 	if (!node) return d;
 
-	if (node.type === 'CHECK' || node.type === 'SPLIT') {
+	if (branchTypeOf(node)) {
 		const layout = layoutAutomation(d);
 		const found = locate(layout, key);
 		const item = found?.seq.items[found.index] as BranchItem | undefined;
@@ -225,6 +234,43 @@ export function moveNode(doc: AutomationDoc | undefined, key: string, dir: -1 | 
 		return t;
 	});
 	if (d.start === a) d.start = b;
+	return d;
+}
+
+/**
+ * Sets what a wait does when its time had already passed (LZT-3031). "skip" adds nothing: the
+ * "If the time had passed" lane starts empty, so the path ends there until steps are added to it.
+ * "now" takes the lane away again, with the steps only it held (the engine refuses a `missed`
+ * way out from a wait that does not skip).
+ */
+export function setIfPassed(
+	doc: AutomationDoc | undefined,
+	key: string,
+	ifPassed: 'skip' | 'now',
+): AutomationDoc {
+	if (ifPassed === 'skip') return updateNode(doc, key, { ifPassed });
+	const d = cloneDoc(doc);
+	const node = d.nodes![key];
+	if (!node) return d;
+	const gone = new Set<string>();
+	const found = locate(layoutAutomation(d), key);
+	const item = found?.seq.items[found.index];
+	if (item?.kind === 'branch') {
+		const missed = item.lanes.find(l => l.branch === MISSED_BRANCH);
+		const onTime = item.lanes.find(l => l.branch !== MISSED_BRANCH);
+		if (missed) keysInSeq(missed.seq, gone);
+		const kept = keysInSeq(onTime?.seq ?? { items: [] }, new Set<string>());
+		for (const k of kept) gone.delete(k);
+		if (item.mergeKey) gone.delete(item.mergeKey);
+	}
+	d.transitions = d.transitions!.filter(
+		t =>
+			!(t.from === key && String(t.branch ?? '').toLowerCase() === MISSED_BRANCH) &&
+			!gone.has(t.from) &&
+			!gone.has(t.to),
+	);
+	for (const k of gone) delete d.nodes![k];
+	d.nodes![key] = { ...node, ifPassed };
 	return d;
 }
 
