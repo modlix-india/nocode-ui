@@ -6,18 +6,27 @@ import {
 	deleteWidget,
 	DocResult,
 	duplicateWidget,
+	editWidget,
 	onDashboard,
 	removeFromDashboard,
 	resolveWidget,
 } from '../dashboardModel';
 import { ReportTransport } from '../reportApi';
 import { describeSpec } from '../simpleForm';
-import { DASHBOARD_CAPS, DashboardDoc, ReportCatalog } from '../reportTypes';
+import {
+	DASHBOARD_CAPS,
+	DashboardDoc,
+	ReportCatalog,
+	ReportSpec,
+	ReportStyle,
+	VIEW_LABELS,
+} from '../reportTypes';
 import { Icon, useDismiss } from './common';
 import { EditorValue } from './ReportEditorView';
 import { ReportWidgetView } from './ReportWidgetView';
 import { askPlaceholder } from './AskAiBox';
-import { Pop } from './portal';
+import { Dialog, Pop } from './portal';
+import { StylePanel } from './StylePanel';
 
 /**
  * The saved reports as cards (Kiran 2026-11-21, "list first"): a small live preview (the number
@@ -44,6 +53,72 @@ function useNearScreen(ref: React.RefObject<HTMLElement | null>): boolean {
 		return () => io.disconnect();
 	}, [near, ref]);
 	return near;
+}
+
+/** The measures a spec draws, for the Style panel's colour and reference line pickers. */
+function styleTargets(spec: ReportSpec, catalog: ReportCatalog) {
+	const src = catalog.sources?.[spec.source];
+	const out: Array<{ key: string; label: string }> = [];
+	for (const m of spec.measures ?? [])
+		out.push({ key: m.as, label: String(src?.fields?.[m.field ?? '']?.label ?? m.as) });
+	for (const d of spec.derived ?? []) out.push({ key: d.as, label: d.label ?? d.as });
+	if (!out.length)
+		for (const y of spec.view.y ?? [])
+			out.push({ key: y, label: String(src?.columns?.[y]?.label ?? y) });
+	return out;
+}
+
+/** The Style drawer of a card (ADZ-2656): the same panel as a tile's Style, kept on the widget. */
+function CardStyle({
+	name,
+	spec,
+	catalog,
+	onSave,
+	onClose,
+}: Readonly<{
+	name: string;
+	spec: ReportSpec;
+	catalog: ReportCatalog;
+	onSave: (style: ReportStyle | undefined) => void;
+	onClose: () => void;
+}>) {
+	const [draft, setDraft] = useState<ReportStyle>(spec.view.style ?? {});
+	return (
+		<Dialog kind="drawer" label="Style" onClose={onClose}>
+			<div className="_rpDrawerHead">
+				<span>Style: {name}</span>
+				<button
+					type="button"
+					className="_rpIconBtn"
+					aria-label="Close"
+					title="Close"
+					onClick={onClose}
+				>
+					<Icon name="fa-xmark" />
+				</button>
+			</div>
+			<div className="_rpDrawerBody">
+				<StylePanel
+					type={spec.view.type}
+					style={draft}
+					onChange={setDraft}
+					measures={styleTargets(spec, catalog)}
+				/>
+			</div>
+			<div className="_rpDrawerFoot">
+				<button type="button" className="_rpBtn" onClick={onClose}>
+					Discard
+				</button>
+				<button
+					type="button"
+					className="_rpBtn _primary"
+					onClick={() => onSave(Object.keys(draft).length ? draft : undefined)}
+				>
+					Save
+				</button>
+			</div>
+		</Dialog>
+	);
 }
 
 function Mini(
@@ -84,7 +159,13 @@ export function ReportCards({
 	onEdit,
 	onDelete,
 	onTransfer,
+	compact,
 }: Readonly<{
+	/**
+	 * ADZ-2656: the compact catalog: four columns, a type badge on the preview and Style in the
+	 * menu; the count line is the page bar's. Off (default): the cards as before.
+	 */
+	compact?: boolean;
 	doc: DashboardDoc;
 	catalog: ReportCatalog;
 	editable?: boolean;
@@ -102,15 +183,39 @@ export function ReportCards({
 	const [menu, setMenu] = useState<string | undefined>(undefined);
 	const anchor = useRef<HTMLElement | null>(null);
 	const menuRef = useDismiss(!!menu, () => setMenu(undefined));
+	const [styling, setStyling] = useState<string | undefined>(undefined);
+	const styled = styling ? resolveWidget(doc, styling, catalog) : undefined;
 
 	return (
 		<div className="_rpLib">
-			<div className="_rpMuted">
-				{ids.length} of {DASHBOARD_CAPS.saved} saved · {doc.layout.length} of{' '}
-				{DASHBOARD_CAPS.onDashboard} on the dashboard
-			</div>
+			{compact ? null : (
+				<div className="_rpMuted">
+					{ids.length} of {DASHBOARD_CAPS.saved} saved · {doc.layout.length} of{' '}
+					{DASHBOARD_CAPS.onDashboard} on the dashboard
+				</div>
+			)}
+			{styling && styled ? (
+				<CardStyle
+					name={styled.name}
+					spec={styled.spec}
+					catalog={catalog}
+					onClose={() => setStyling(undefined)}
+					onSave={style => {
+						const id = styling;
+						setStyling(undefined);
+						apply(d =>
+							editWidget(
+								d,
+								id,
+								{ spec: { ...styled.spec, view: { ...styled.spec.view, style } } },
+								catalog,
+							),
+						);
+					}}
+				/>
+			) : null}
 			{ids.length ? (
-				<div className="_rpCards">
+				<div className={compact ? '_rpCards _rpC4' : '_rpCards'}>
 					{ids.map(id => {
 						const r = resolveWidget(doc, id, catalog);
 						if (!r) return null;
@@ -118,6 +223,11 @@ export function ReportCards({
 						const importError = doc.widgets[id]?.importError;
 						return (
 							<div key={id} className="_rpCard" data-widget={id}>
+								{compact ? (
+									<span className="_rpTypeBadge">
+										{VIEW_LABELS[r.spec.view.type] ?? r.spec.view.type}
+									</span>
+								) : null}
 								<Mini
 									transport={transport}
 									runFunction={runFunction}
@@ -190,6 +300,19 @@ export function ReportCards({
 												>
 													<Icon name="fa-pen" /> Edit
 												</button>
+												{compact ? (
+													<button
+														type="button"
+														role="menuitem"
+														className="_rpMenuItem"
+														onClick={() => {
+															setMenu(undefined);
+															setStyling(id);
+														}}
+													>
+														<Icon name="fa-palette" /> Style
+													</button>
+												) : null}
 												<button
 													type="button"
 													role="menuitem"
