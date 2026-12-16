@@ -169,6 +169,10 @@ interface RunState {
 
 type Popover = 'type' | 'menu' | 'help' | undefined;
 
+function catalogDefaultOf(catalog: ReportCatalog | undefined, id: string | undefined) {
+	return id ? catalog?.defaults?.find(d => d?.id === id) : undefined;
+}
+
 /** Help text as paragraphs (split on blank lines); single line breaks are kept by the style. */
 export function helpParagraphs(help: string | undefined): string[] {
 	return (help ?? '')
@@ -179,7 +183,21 @@ export function helpParagraphs(help: string | undefined): string[] {
 }
 
 export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
-	const { transport, runFunction, catalog, spec, editable, dashboard } = props;
+	const { transport, runFunction, catalog, editable } = props;
+	// ADZ-2651: an unedited app default may carry modes (pills that switch the chart in place).
+	const dflt = props.appDefault ? catalogDefaultOf(catalog, props.defaultId) : undefined;
+	const modes = dflt?.modes?.length ? dflt.modes : undefined;
+	const [modeId, setModeId] = useState<string | undefined>(undefined);
+	const mode = modes?.find(m => m.id === modeId) ?? modes?.[0];
+	const spec = mode ? mode.spec : props.spec;
+	const descLine = mode?.subtitle ?? dflt?.subtitle;
+	const widen =
+		!!dflt?.overTime &&
+		(props.dashboard?.period === 'TODAY' || props.dashboard?.period === 'YESTERDAY');
+	const dashboard = useMemo(
+		() => (widen ? { ...props.dashboard, period: 'LAST_30_DAYS' as const } : props.dashboard),
+		[widen, props.dashboard],
+	);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const chartRef = useRef<ReportChartHandle>(null);
 
@@ -1032,6 +1050,23 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 							) : null}
 						</div>
 					</div>
+					{descLine ? <div className="_rpDesc">{descLine}</div> : null}
+					{modes ? (
+						<div className="_rpModes" role="tablist" aria-label={`${title} view`}>
+							{modes.map(m => (
+								<button
+									key={m.id}
+									type="button"
+									role="tab"
+									aria-selected={m.id === mode?.id}
+									className={`_rpMode${m.id === mode?.id ? ' _on' : ''}`}
+									onClick={() => setModeId(m.id)}
+								>
+									{m.label}
+								</button>
+							))}
+						</div>
+					) : null}
 					<div className="_rpSub">
 						{crumbs.length ? (
 							<nav className="_rpCrumbs" aria-label="Drill path">
