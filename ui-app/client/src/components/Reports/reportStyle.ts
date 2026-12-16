@@ -169,6 +169,11 @@ export function reportCss(prefix: string): string {
 	${P} ._rpBadge { flex: none; font: var(--rp-small-font); padding: 2px 8px; border-radius: 10px; background: var(--rp-accent); color: var(--rp-accent-text); }
 	${P} ._rpNewBar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--rp-soft); font: var(--rp-small-font); }
 	${P} ._rpNewBar span { flex: 1; }
+	${P} ._rpDesc { padding: 0 12px 6px; color: var(--rp-muted); font: var(--rp-small-font); }
+	${P} ._rpModes { display: flex; gap: 2px; margin: 0 12px 6px; padding: 3px; width: fit-content; max-width: calc(100% - 24px); overflow-x: auto; border-radius: 8px; background: var(--rp-soft); }
+	${P} ._rpMode { flex: none; font: var(--rp-small-font); color: var(--rp-muted); background: transparent; border: none; border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+	${P} ._rpMode:hover { color: var(--rp-text); }
+	${P} ._rpMode._on { color: var(--rp-text); background: var(--rp-surface); font-weight: 600; box-shadow: 0 0 0 1px var(--rp-border); }
 	${P} ._rpSub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 12px 4px; min-height: 18px; }
 	${P} ._rpChip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 12px; background: var(--rp-soft); font: var(--rp-small-font); }
 	${P} ._rpChip button { border: none; background: transparent; cursor: pointer; padding: 0 4px; color: var(--rp-muted); }
