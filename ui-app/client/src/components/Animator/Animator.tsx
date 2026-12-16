@@ -27,6 +27,12 @@ import {
 	type AnimationEntry,
 } from '../util/scroll/scrollAnimation';
 
+/** True on the server render, and in the browser on a page that the server drew. */
+export function startsFromServerRender(): boolean {
+	if ((globalThis as any).__SSR_RENDERING__) return true;
+	return typeof document !== 'undefined' && !!document.getElementById('_rendered');
+}
+
 function makeAnimationString(animations: any[]): string {
 	if (!animations?.length) return '';
 	return animations
@@ -183,7 +189,22 @@ function Animator(props: Readonly<ComponentProps>) {
 
 	// The JS fallback. Only runs where the browser cannot drive the animation
 	// itself, because the native path is off the main thread and this is not.
-	const native = useMemo(() => supportsScrollTimeline(), []);
+	//
+	// On a server-rendered page the first render must match the server's markup.
+	// The server cannot know whether the browser has scroll timelines, so it draws
+	// the fallback (paused at progress 0, usually invisible). Hydration keeps the
+	// server's inline styles, so switching to native in that first render left
+	// reveals stuck at their start frame for good. Start from the server's choice
+	// there and switch once mounted, the same way App.tsx handles the device width.
+	const [native, setNative] = useState(
+		() => !startsFromServerRender() && supportsScrollTimeline(),
+	);
+	useEffect(() => {
+		const supported = supportsScrollTimeline();
+		if (supported !== native) setNative(supported);
+		// Once, after mount: support does not change while the page is open.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
 	useEffect(() => {
 		if (!scrollDriven.length || native || !ref.current) return;
