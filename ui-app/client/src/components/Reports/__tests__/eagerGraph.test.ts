@@ -4,7 +4,7 @@ import path from 'path';
 /**
  * The four report entries are registered eagerly (components/index.ts), so whatever they import
  * statically ships with every page. Only the entry, its property and style property files, its
- * Style component and the shared CSS text (reportStyle.ts) may be on that path; everything that
+ * Style component and the shared CSS text (reportStyle.ts, reportLibraryCss.ts) may be on that path; everything that
  * runs lives behind the React.lazy import.
  */
 
@@ -58,7 +58,7 @@ describe('report entries load slim', () => {
 				`${name}Style.tsx`,
 			]
 				.map(f => path.join(name, f))
-				.concat('reportStyle.ts'),
+				.concat('reportStyle.ts', 'reportLibraryCss.ts'),
 		);
 		const graph = reportsGraph(path.join(dir, `${name}.tsx`));
 		expect(graph.filter(f => !allowed.has(f))).toEqual([]);
@@ -70,5 +70,13 @@ describe('report entries load slim', () => {
 		expect(imports).toEqual(['../../types/common']);
 		expect(src).not.toMatch(/\buse(State|Effect|Ref|Memo)\b/);
 		expect(src).not.toMatch(/getComputedStyle|document\./);
+	});
+
+	it('reportLibraryCss.ts is CSS text only (ADZ-2656)', () => {
+		const file = path.join(ROOT, 'reportLibraryCss.ts');
+		expect(staticImports(file)).toEqual([]);
+		expect(fs.readFileSync(file, 'utf8')).not.toMatch(
+			/\buse(State|Effect|Ref|Memo)\b|document\./,
+		);
 	});
 });

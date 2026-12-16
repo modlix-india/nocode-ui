@@ -86,6 +86,7 @@ import { ReportWidgetView, WidgetExportApi } from './ReportWidgetView';
 import { Dialog, Pop } from './portal';
 import { ListAsk, ReportCards } from './ReportCards';
 import { aiUrl } from '../reportAi';
+import { DatasetFunctions } from '../datasetApi';
 
 /**
  * A per-user dashboard: a 12 column tile grid (drag to move, snap resize, both on the shared
@@ -133,6 +134,31 @@ export interface DashboardViewProps {
 	 * Delete), so the page has one toolbar, not a second row of buttons (LZT-2824).
 	 */
 	barTools?: React.ReactNode;
+	/**
+	 * ADZ-2650: filters the page sets (a shared filter bar above this dashboard). Set: every widget
+	 * reads these, not this view's own bar picks or its remembered ones.
+	 */
+	sharedFilters?: DashboardFilters;
+	/**
+	 * ADZ-2649: the page draws the dashboard's bar (filters, Reset to defaults, More) itself, so
+	 * the dashboard shows only its tiles. The widget library keeps its own bar.
+	 */
+	hideBar?: boolean;
+	/**
+	 * ADZ-2649: a command from the page's own buttons, run once for each new `n`: exportPdf,
+	 * exportFile, importFile or addWidget (the same actions as the bar's More menu).
+	 */
+	command?: { n?: number | string; action?: string };
+	/** ADZ-2649: told how many widgets are on the dashboard whenever that changes. */
+	onCount?: (n: number) => void;
+	/**
+	 * ADZ-2656: the compact widget catalog in library mode: the count line, Data, Reset to defaults
+	 * and New widget in one top bar, the Ask AI bar under it, four columns of cards with a type
+	 * badge, and Style in each card's menu. Off (default): the library as it was.
+	 */
+	compactLibrary?: boolean;
+	/** ADZ-2656: the app's dataset functions, so the builder can import CSV data (Data menu). */
+	datasets?: DatasetFunctions;
 }
 
 /** Copy / Move to group: the widget and the choice so far. */
@@ -161,6 +187,23 @@ interface DragState {
 
 const HUGE = { width: 1e7, height: 1e7 };
 
+/**
+ * The page's shared filters as the dashboard's own shape: a quick pick may be one value (a page
+ * can hold a choice as a plain text, empty for none) or a list; none and null are no filter.
+ */
+export function normalizeShared(f: DashboardFilters): DashboardFilters {
+	const quick: Record<string, any[]> = {};
+	for (const [k, v] of Object.entries(f.quick ?? {})) {
+		const list = Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v];
+		const kept = list.filter(x => x !== '' && x !== null && x !== undefined);
+		if (kept.length) quick[k] = kept;
+	}
+	return { ...f, period: f.period || undefined, quick };
+}
+
+/** The page command (`DashboardViewProps.command.n`) run last, so a remount never runs it twice. */
+let lastCommand: string | undefined;
+
 export function DashboardView(props: Readonly<DashboardViewProps>) {
 	const { transport, runFunction, editable } = props;
 	const cat = useCatalog(transport, props.catalogFunction);
@@ -171,10 +214,16 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 	const [mode, setMode] = useState<'dashboard' | 'library'>(props.mode ?? 'dashboard');
 	// LZT-2976: the filter bar is kept for the tab, so Back from a drill down finds it as left.
 	const filtersKey = dashboardFiltersKey(props.catalogFunction, props.name);
-	const [filters, setFilters] = useState<DashboardFilters>(() =>
+	const [ownFilters, setFilters] = useState<DashboardFilters>(() =>
 		readDashboardFilters(filtersKey),
 	);
-	useEffect(() => writeDashboardFilters(filtersKey, filters), [filtersKey, filters]);
+	useEffect(() => writeDashboardFilters(filtersKey, ownFilters), [filtersKey, ownFilters]);
+	// ADZ-2650: the page's shared filters win over this view's own bar.
+	const { sharedFilters } = props;
+	const filters = useMemo(
+		() => (sharedFilters ? normalizeShared(sharedFilters) : ownFilters),
+		[sharedFilters, ownFilters],
+	);
 	const [editing, setEditing] = useState<
 		{ id?: string; value?: EditorValue; prompt?: string } | undefined
 	>(undefined);
@@ -211,6 +260,8 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 		props.onOpenBuilder ? props.onOpenBuilder({ id, value }) : setEditing({ id, value });
 	const [notice, setNotice] = useState<string>('');
 	const [confirmReset, setConfirmReset] = useState(false);
+	// ADZ-2656: a new widget made in the compact catalog goes on the dashboard when this is on.
+	const [pinNew, setPinNew] = useState(true);
 	const [drag, setDrag] = useState<DragState | undefined>(undefined);
 	const [cross, setCross] = useState<SessionFilter[]>([]);
 	const [importing, setImporting] = useState<ImportState | undefined>(undefined);
@@ -341,6 +392,42 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 			return Object.keys(quick).length ? { quick } : undefined;
 		return { ...filters, quick };
 	}, [filters]);
+
+	// ADZ-2649: the number of widgets on the dashboard, for the page's own tab label.
+	const widgetCount = doc?.layout.length;
+	const { onCount } = props;
+	useEffect(() => {
+		if (widgetCount !== undefined) onCount?.(widgetCount);
+	}, [widgetCount, onCount]);
+
+	// ADZ-2649: a command from the page's own buttons runs once for each new `n` (kept for the
+	// page's life, so the view coming back after a switch between the tiles and the library does not
+	// run it again). The runner is set on every full render, below the early returns.
+	const commandRef = useRef<Record<string, () => void>>({});
+	const widgetCountRef = useRef<number | undefined>(undefined);
+	widgetCountRef.current = widgetCount;
+	const cmdN = props.command?.n;
+	const cmdAction = props.command?.action;
+	const docReady = !!doc;
+	useEffect(() => {
+		if (!cmdAction || cmdN === undefined || cmdN === null || !docReady) return;
+		const id = String(cmdN);
+		if (lastCommand === id) return;
+		lastCommand = id;
+		const started = Date.now();
+		let t: ReturnType<typeof setTimeout>;
+		const run = () => {
+			// Export PDF takes what the widgets have drawn: wait (a few seconds at most) for them.
+			const waiting =
+				cmdAction === 'exportPdf' &&
+				exportApis.current.size < (widgetCountRef.current ?? 0) &&
+				Date.now() - started < 8000;
+			if (waiting) t = setTimeout(run, 300);
+			else commandRef.current[cmdAction]?.();
+		};
+		t = setTimeout(run, 0);
+		return () => clearTimeout(t);
+	}, [cmdN, cmdAction, docReady]);
 
 	if (cat.error || docState.status === 'error')
 		return (
@@ -522,7 +609,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 				addWidget(
 					d,
 					{ name: v.name, spec: v.spec, refreshMin: v.refreshMin },
-					{ toDashboard: mode === 'dashboard' },
+					{ toDashboard: mode === 'dashboard' || (!!props.compactLibrary && pinNew) },
 				),
 			);
 		setEditing(undefined);
@@ -710,6 +797,20 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 				run: () => setMode(m => (m === 'dashboard' ? 'library' : 'dashboard')),
 			});
 	}
+	commandRef.current = {
+		exportPdf: () => {
+			if (exportable && !busy && pdfFunction) void exportDashboardPdf();
+		},
+		exportFile: () => {
+			if (exportable) exportDashboardFile();
+		},
+		importFile: () => {
+			if (editable) fileRef.current?.click();
+		},
+		addWidget: () => {
+			if (editable) openNew();
+		},
+	};
 	const toggleMore = () => {
 		if (!moreMenu) {
 			// Open to the left of the button only when there is no room to its left.
@@ -819,13 +920,23 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 		<div className="_rpDash" ref={rootRef}>
 			{mode === 'library' ? (
 				<>
-					<div className="_rpBar _rpListHead">
+					<div
+						className={`_rpBar _rpListHead${props.compactLibrary ? ' _rpLibTop' : ''}`}
+					>
 						{props.title ? (
 							<div className="_rpTitle _rpPageTitle" title={props.title}>
 								{props.title}
 							</div>
 						) : null}
-						<div className="_rpSpacer" />
+						{props.compactLibrary ? (
+							<div className="_rpLibCount">
+								{Object.keys(doc?.widgets ?? {}).length} of {DASHBOARD_CAPS.saved}{' '}
+								saved · {doc?.layout.length ?? 0} of {DASHBOARD_CAPS.onDashboard} on
+								the dashboard
+							</div>
+						) : (
+							<div className="_rpSpacer" />
+						)}
 						{editable ? (
 							<>
 								<input
@@ -882,7 +993,43 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 										</button>
 									</Pop>
 								) : null}
-								{props.lockMode ? null : (
+								{props.compactLibrary ? (
+									confirmReset ? (
+										<span className="_rpRow" style={{ alignItems: 'center' }}>
+											<span className="_rpMuted">
+												Reset to the app defaults?
+											</span>
+											<button
+												type="button"
+												className="_rpBtn _primary"
+												onClick={() => {
+													setConfirmReset(false);
+													apply(d => resetDoc(d, catalog));
+													setFilters({});
+													setCross([]);
+												}}
+											>
+												Reset
+											</button>
+											<button
+												type="button"
+												className="_rpBtn"
+												onClick={() => setConfirmReset(false)}
+											>
+												Cancel
+											</button>
+										</span>
+									) : (
+										<button
+											type="button"
+											className="_rpBtn"
+											onClick={() => setConfirmReset(true)}
+										>
+											<Icon name="fa-arrow-rotate-left" /> Reset to defaults
+										</button>
+									)
+								) : null}
+								{props.lockMode || props.compactLibrary ? null : (
 									<button
 										type="button"
 										className="_rpBtn"
@@ -896,7 +1043,8 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 									className="_rpBtn _primary"
 									onClick={() => openNew()}
 								>
-									<Icon name="fa-plus" /> New report
+									<Icon name="fa-plus" />{' '}
+									{props.compactLibrary ? 'New widget' : 'New report'}
 								</button>
 							</>
 						) : null}
@@ -905,6 +1053,21 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 						<ListAsk onAsk={p => openNew(p)} example={cat.catalog?.aiExample} />
 					) : null}
 				</>
+			) : props.hideBar ? (
+				// ADZ-2649: the page draws the bar; only the file picker for its Import file stays.
+				editable ? (
+					<input
+						ref={fileRef}
+						type="file"
+						accept=".json,application/json"
+						style={{ display: 'none' }}
+						onChange={e => {
+							const f = e.target.files?.[0];
+							e.target.value = '';
+							void pickFile(f);
+						}}
+					/>
+				) : null
 			) : (
 				// LZT-2824: a titled bar (a group page) is two rows that keep their shape at every
 				// width: the title with the actions, then the filters with Reset to defaults. Without
@@ -1068,6 +1231,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 
 			{mode === 'library' ? (
 				<ReportCards
+					compact={props.compactLibrary}
 					doc={doc}
 					catalog={catalog}
 					editable={editable}
@@ -1393,6 +1557,19 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 									? { endpoint: aiUrl(undefined), initialPrompt: editing.prompt }
 									: undefined
 							}
+							datasets={props.datasets}
+							extra={
+								props.compactLibrary && !editing.id && mode === 'library' ? (
+									<label className="_rpCheck">
+										<input
+											type="checkbox"
+											checked={pinNew}
+											onChange={e => setPinNew(e.target.checked)}
+										/>
+										On dashboard
+									</label>
+								) : undefined
+							}
 							onSave={saveEditor}
 							onSaveAsNew={
 								editing.id
@@ -1418,7 +1595,9 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 									? 'Save'
 									: mode === 'dashboard'
 										? 'Add to dashboard'
-										: 'Save to library'
+										: props.compactLibrary
+											? 'Save'
+											: 'Save to library'
 							}
 						/>
 					</div>

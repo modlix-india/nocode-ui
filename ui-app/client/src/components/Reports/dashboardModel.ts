@@ -104,7 +104,8 @@ export function seedDoc(catalog: ReportCatalog | undefined): DashboardDoc {
 		if (Object.keys(doc.widgets).length >= DASHBOARD_CAPS.saved) break;
 		const id = doc.widgets[d.id] ? newWidgetId(doc.widgets) : d.id;
 		doc.widgets[id] = referenceTo(d);
-		if (tiles.length < DASHBOARD_CAPS.onDashboard) tiles.push(tileOf(id, d));
+		if (d.onDashboard !== false && tiles.length < DASHBOARD_CAPS.onDashboard)
+			tiles.push(tileOf(id, d));
 		doc.seenDefaults.push(d.id);
 	}
 	doc.layout = flowLayout(tiles);
@@ -187,7 +188,7 @@ export function reconcile(
 		if (Object.keys(widgets).length >= DASHBOARD_CAPS.saved) continue;
 		const id = widgets[d.id] ? newWidgetId(widgets) : d.id;
 		widgets[id] = referenceTo(d);
-		if (layout.length + fresh.length < DASHBOARD_CAPS.onDashboard)
+		if (d.onDashboard !== false && layout.length + fresh.length < DASHBOARD_CAPS.onDashboard)
 			fresh.push({ ...tileOf(id, d), isNew: true });
 	}
 	// Packed like every stored layout, so the next load finds it unchanged.
