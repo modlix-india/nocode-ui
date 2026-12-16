@@ -27,6 +27,7 @@ import getSrcUrl from '../util/getSrcUrl';
 import { findPropertyDefinitions } from '../util/lazyStylePropertyUtil';
 import { useComponentShortcut } from '../../shortcuts/useComponentShortcut';
 import { buttonAriaProps } from './buttonAria';
+import { isIconOnlyButton } from './buttonIconOnly';
 
 function ButtonComponent(props: Readonly<ComponentProps>) {
 	const pageExtractor = PageStoreExtractor.getForContext(props.context.pageName);
@@ -226,6 +227,12 @@ function ButtonComponent(props: Readonly<ComponentProps>) {
 	}
 
 	const hasLeftIcon = leftIcon || leftImage || showSpinner;
+	const iconOnly = isIconOnlyButton({
+		label,
+		hasLeftIconOrImage: !!leftIcon || !!leftImage || showSpinner,
+		hasRightIconOrImage: !!rightIcon || !!rightImage,
+		hasShortcut: !!shortcutKey,
+	});
 
 	let leftIconTag = undefined;
 	if (leftImage) {
@@ -480,7 +487,7 @@ function ButtonComponent(props: Readonly<ComponentProps>) {
 		<button
 			className={`comp compButton button ${designType} ${colorScheme} ${
 				hasLeftIcon ? '_withLeftIcon' : ''
-			} ${hasRightIcon ? '_withRightIcon' : ''}`}
+			} ${hasRightIcon ? '_withRightIcon' : ''} ${iconOnly ? '_iconOnly' : ''}`}
 			disabled={showSpinner || readOnly}
 			onClick={handleClick}
 			style={styleProperties.comp ?? {}}
