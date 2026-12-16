@@ -325,6 +325,11 @@ export function buildChartConfig(
 	else if (t === 'PIE') type = 'pie';
 	else if (t === 'DOUGHNUT' || t === 'GAUGE') type = 'doughnut';
 	else if (t === 'SCATTER') type = 'scatter';
+	// ADZ-2651: a LINE view whose style names bar series draws those as columns on the left axis and
+	// the other measures as lines on the right axis (the runner's COMBO takes exactly 2 measures).
+	const barKeys = new Set<string>(t === 'LINE' && !series ? (style.barSeries ?? []) : []);
+	const mixed = barKeys.size > 0 && ys.some(m => barKeys.has(m.key));
+	if (mixed) type = 'bar';
 
 	let labels: string[] = [];
 	let datasets: any[] = [];
@@ -497,18 +502,23 @@ export function buildChartConfig(
 		labels = rs.map(r => labelOf(r, x!.key));
 		const formats = new Set(ys.map(m => m.format ?? 'NUMBER'));
 		const twoAxes =
-			t === 'COMBO' || (ys.length > 1 && formats.size > 1 && !t.startsWith('STACKED'));
+			t === 'COMBO' ||
+			mixed ||
+			(ys.length > 1 && formats.size > 1 && !t.startsWith('STACKED'));
 		datasets = ys.map((m, i) => {
 			const color = colorFor(theme, style, m.key, i, ys.length);
-			const asLine = type === 'line' || (t === 'COMBO' && i > 0);
+			const asLine = mixed
+				? !barKeys.has(m.key)
+				: type === 'line' || (t === 'COMBO' && i > 0);
 			let shape: any = asLine
 				? lineDataset(type === 'line' ? t : 'LINE', color, style, labels.length)
 				: barDataset(color, compact);
 			if (t === 'LOLLIPOP') shape = { ...shape, maxBarThickness: 3, borderRadius: 0 };
-			const onSecond =
-				twoAxes &&
-				i > 0 &&
-				(t === 'COMBO' || (m.format ?? 'NUMBER') !== (ys[0].format ?? 'NUMBER'));
+			const onSecond = mixed
+				? asLine
+				: twoAxes &&
+					i > 0 &&
+					(t === 'COMBO' || (m.format ?? 'NUMBER') !== (ys[0].format ?? 'NUMBER'));
 			return {
 				...shape,
 				label: m.label ?? m.key,
@@ -518,7 +528,7 @@ export function buildChartConfig(
 				_xKeys: rs.map(r => r[x!.key]),
 				...(onSecond ? { yAxisID: 'y1' } : {}),
 				// Combo: the line is drawn over the bars. Elsewhere the legend keeps the y order.
-				...(t === 'COMBO' ? { order: i > 0 ? 0 : 1 } : {}),
+				...(t === 'COMBO' || mixed ? { order: asLine ? 0 : 1 } : {}),
 			};
 		});
 		if (t === 'LOLLIPOP') {

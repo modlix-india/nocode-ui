@@ -1,13 +1,25 @@
-import React from 'react';
-import { PageStoreExtractor, UrlDetailsExtractor } from '../../../context/StoreContext';
+import React, { useCallback, useState } from 'react';
+import {
+	getPathFromLocation,
+	PageStoreExtractor,
+	setData,
+	UrlDetailsExtractor,
+} from '../../../context/StoreContext';
 import { ComponentProps } from '../../../types/common';
 import { processComponentStylePseudoClasses } from '../../../util/styleProcessor';
 import { HelperComponent } from '../../HelperComponents/HelperComponent';
 import useDefinition from '../../util/useDefinition';
+import { datasetFunctions } from '../datasetApi';
+import { usePageEvents } from '../pageEvents';
 import { defaultCatalogFunction, defaultRunFunction } from '../reportApi';
+import { DatasetListDialog, dayOrderFor } from '../ui/Datasets';
 import { GroupedDashboardView } from '../ui/GroupedDashboardView';
-import { useTransport } from '../ui/hooks';
+import { useCatalog, useTransport } from '../ui/hooks';
 import { propertiesDefinition, stylePropertiesDefinition } from './dashboardProperties';
+
+function isObject(v: unknown): v is Record<string, any> {
+	return !!v && typeof v === 'object' && !Array.isArray(v);
+}
 
 export default function LazyDashboard(props: Readonly<ComponentProps>) {
 	const { definition, locationHistory, context, pageDefinition } = props;
@@ -28,18 +40,43 @@ export default function LazyDashboard(props: Readonly<ComponentProps>) {
 	);
 	const ns = properties.appNamespace as string | undefined;
 	const transport = useTransport(properties.useFixtures);
+	// ADZ-2649: the binding path (when set) is told how many widgets are on the dashboard.
+	const countPath = definition.bindingPath
+		? getPathFromLocation(definition.bindingPath, locationHistory, pageExtractor)
+		: undefined;
+	const event = usePageEvents(props);
+	const countEvent = properties.onCount as string | undefined;
+	const onCount = useCallback(
+		(n: number) => {
+			if (countPath) setData(countPath, n, context.pageName);
+			event(countEvent)?.();
+		},
+		[countPath, countEvent, event, context.pageName],
+	);
+	// ADZ-2656: Data > Your data (CSV files), as the ReportLibrary has it (off by default).
+	const runFunction = (properties.runFunction as string) || defaultRunFunction(ns);
+	const catalogFunction = (properties.catalogFunction as string) || defaultCatalogFunction(ns);
+	const dataFns = properties.allowDataImport ? datasetFunctions(ns, runFunction) : undefined;
+	const [showData, setShowData] = useState(false);
+	const { catalog } = useCatalog(dataFns ? transport : undefined, catalogFunction);
 	// `group` (CONTRACT 9); `name` is the P1a name of the same thing.
 	const group = String(properties.group || properties.name || '').trim() || 'dashboard';
 	return (
 		<div className="comp compDashboard" style={resolvedStyles.comp ?? {}}>
 			<HelperComponent context={context} definition={definition} />
+			{dataFns && transport && showData ? (
+				<DatasetListDialog
+					transport={transport}
+					fns={dataFns}
+					dayOrder={dayOrderFor(catalog?.locale)}
+					onClose={() => setShowData(false)}
+				/>
+			) : null}
 			<GroupedDashboardView
 				key={`${group}|${properties.mode ?? ''}`}
 				transport={transport}
-				catalogFunction={
-					(properties.catalogFunction as string) || defaultCatalogFunction(ns)
-				}
-				runFunction={(properties.runFunction as string) || defaultRunFunction(ns)}
+				catalogFunction={catalogFunction}
+				runFunction={runFunction}
 				appNamespace={ns}
 				group={group}
 				groups={properties.groups}
@@ -50,6 +87,15 @@ export default function LazyDashboard(props: Readonly<ComponentProps>) {
 				showFilters={properties.showFilters !== false}
 				showExports={properties.showExports !== false}
 				title={properties.title}
+				sharedFilters={
+					isObject(properties.sharedFilters) ? properties.sharedFilters : undefined
+				}
+				hideBar={!!properties.hideBar}
+				command={isObject(properties.command) ? properties.command : undefined}
+				onCount={countPath || countEvent ? onCount : undefined}
+				compactLibrary={!!properties.compactLibrary}
+				datasets={dataFns}
+				onYourData={dataFns ? () => setShowData(true) : undefined}
 			/>
 		</div>
 	);

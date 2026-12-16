@@ -41,6 +41,10 @@ export interface SeriesOptInProperties {
 	tooltipTitlePath?: any;
 	/** X ranges drawn as a light band behind the data sets. */
 	shadedRanges?: ShadedRange[];
+	/** Charts with the same name share one hovered x position (chartSync.ts). Empty: none. */
+	syncGroup?: string;
+	/** A click pins the shared position on every chart of the sync group. */
+	syncPinOnClick?: boolean;
 }
 
 export interface ShadedRange {
@@ -83,6 +87,7 @@ export interface SeriesWanted {
 	ticks: boolean;
 	tooltip: boolean;
 	bands: boolean;
+	sync: boolean;
 }
 
 const DASH = [6, 4];
@@ -141,11 +146,12 @@ export function seriesWanted(p: SeriesOptInProperties | undefined): SeriesWanted
 			validExtraLines(p?.tooltipExtraLines).length > 0 ||
 			titlePathOf(p) !== undefined,
 		bands: validRanges(p?.shadedRanges).length > 0,
+		sync: typeof p?.syncGroup === 'string' && p.syncGroup.trim() !== '',
 	};
 }
 
 export function anySeries(w: SeriesWanted): boolean {
-	return w.dashed || w.crosshair || w.legend || w.ticks || w.tooltip || w.bands;
+	return w.dashed || w.crosshair || w.legend || w.ticks || w.tooltip || w.bands || w.sync;
 }
 
 // ---------------------------------------------------------------- tooltip texts
@@ -412,17 +418,29 @@ export function applySeriesToOptions(
 	labels?: any[],
 ): any {
 	const w = seriesWanted(p);
-	if (!w.crosshair && !w.legend && !w.ticks && !(w.tooltip && texts) && !w.bands) return options;
+	if (!w.crosshair && !w.legend && !w.ticks && !(w.tooltip && texts) && !w.bands && !w.sync)
+		return options;
 	const next: any = { ...options, plugins: { ...(options?.plugins ?? {}) } };
 	const horizontal = options?.indexAxis === 'y';
 
-	if (w.crosshair) {
+	if (w.sync) {
+		next.plugins.syncHover = {
+			enabled: true,
+			group: String(p?.syncGroup).trim(),
+			pin: p?.syncPinOnClick === true,
+		};
+	}
+
+	if (w.crosshair || w.sync) {
 		next.interaction = {
 			...(options?.interaction ?? {}),
 			mode: 'index',
 			intersect: false,
 			axis: horizontal ? 'y' : 'x',
 		};
+	}
+
+	if (w.crosshair) {
 		next.plugins.hoverCrosshair = {
 			enabled: true,
 			color: theme.lineColor || theme.textColor || 'rgba(0, 0, 0, 0.45)',

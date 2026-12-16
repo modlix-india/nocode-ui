@@ -34,6 +34,8 @@ const NEW_PROPS = [
 	'tooltipExtraLines',
 	'tooltipTitlePath',
 	'shadedRanges',
+	'syncGroup',
+	'syncPinOnClick',
 ];
 
 // Spend bars, platform leads line, CRM qualified line: the Analytics left chart.

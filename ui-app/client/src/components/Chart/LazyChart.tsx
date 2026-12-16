@@ -70,6 +70,7 @@ import {
 	validExtraLines,
 	type TooltipTexts,
 } from './chartjs/seriesOptIn';
+import { syncHoverPlugin } from './chartjs/chartSync';
 
 // Register Chart.js components, controllers and plugins
 ChartJS.register(
@@ -105,6 +106,8 @@ ChartJS.register(
 	hoverCrosshairPlugin,
 	// Draws nothing unless a chart's options carry `plugins.shadedRanges` (shadedRanges set).
 	shadedRangesPlugin,
+	// Does nothing unless a chart's options carry `plugins.syncHover` (syncGroup set).
+	syncHoverPlugin,
 );
 
 /** `buildGeoOptions` lives in the lazily-loaded module, so it is reached through it. */

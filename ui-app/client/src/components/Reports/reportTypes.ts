@@ -266,6 +266,12 @@ export interface ReportStyle {
 	fill?: boolean;
 	swapAxes?: boolean;
 	density?: 'comfortable' | 'compact';
+	/**
+	 * LINE with several measures (ADZ-2651): the measures named here are drawn as columns on the left
+	 * axis, the others as lines on the right axis (a column and line chart with 3 or more measures,
+	 * which the runner's COMBO does not take).
+	 */
+	barSeries?: string[];
 	target?: number | string;
 	/**
 	 * LIST: a long row wraps onto more lines instead of ending in an ellipsis (ADZ-2412, the
@@ -493,6 +499,31 @@ export interface CatalogDefault {
 	 * Plain text; a blank line starts a new paragraph, a line break starts a new line.
 	 */
 	help?: string;
+	/**
+	 * ADZ-2651: false keeps the default in the library only: a first visit does not put it on the
+	 * dashboard (and a default shipped later is not added at the top). Missing = on the dashboard.
+	 */
+	onDashboard?: boolean;
+	/**
+	 * ADZ-2651: a widget over time. While the dashboard period is one day (Today, Yesterday) it
+	 * shows the last 30 days instead, since one day has no shape; every other period applies.
+	 */
+	overTime?: boolean;
+	/** ADZ-2651: one plain line under the widget title (what the chart compares). */
+	subtitle?: string;
+	/**
+	 * ADZ-2651: pills in the widget header that switch what the widget shows in place (a chart and
+	 * its data), for an unedited default. The first mode is the default's own `spec`; a pick lasts
+	 * for the session. `subtitle` replaces the default's line while the mode is on.
+	 */
+	modes?: CatalogMode[];
+}
+
+export interface CatalogMode {
+	id: string;
+	label: string;
+	spec: ReportSpec;
+	subtitle?: string;
 }
 
 /** An app report group (CONTRACT 9). */
