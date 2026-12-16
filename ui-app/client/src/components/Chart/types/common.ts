@@ -223,6 +223,9 @@ export interface ChartProperties {
 		opacity?: number;
 		label?: string;
 	}>;
+	// Synced hover across charts (chartjs/chartSync.ts). Unset: each chart hovers alone.
+	syncGroup?: string;
+	syncPinOnClick?: boolean;
 }
 
 export interface MakeChartProps {

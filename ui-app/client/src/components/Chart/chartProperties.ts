@@ -952,6 +952,29 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.ADVANCED,
 	},
 	{
+		name: 'syncGroup',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Sync Group',
+		description:
+			'Charts on a page with the same name here share one hovered x position: pointing at ' +
+			'a bar or dot of one snaps the crosshair, the highlight and the tooltip onto the ' +
+			'same position of all of them (matched by position, so use it for charts with the ' +
+			'same number of x values). Empty: each chart hovers alone, as before.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'syncPinOnClick',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Pin Synced Position On Click',
+		description:
+			'With a Sync Group: a click on a bar or dot pins that position on every chart of the ' +
+			'group (the pointer can leave, nothing follows it); a click on the pinned position ' +
+			'lets go, a click on another moves the pin. A pin is dropped when the x values of a ' +
+			'chart change. Off: no pinning.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
 		name: 'onDataClick',
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'On Data Click',
