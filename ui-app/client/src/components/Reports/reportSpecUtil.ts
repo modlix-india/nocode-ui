@@ -361,9 +361,12 @@ export function effectiveSpec(
 	const src = opts.catalog?.sources?.[spec.source];
 	for (const [field, values] of Object.entries(d?.quick ?? {})) {
 		if (!values?.length) continue;
-		// A function source takes a quick filter as a parameter it allows, one value only.
+		// A function source takes a quick filter as a parameter it allows, one value only; a
+		// parameter whose default in the catalog is a list (ADZ-2651) takes every value picked.
 		if (isFunction) {
-			if (allowedParams(src).includes(field) && values.length === 1)
+			if (allowedParams(src).includes(field) && Array.isArray(src?.params?.[field]))
+				next.params = { ...(next.params ?? {}), [field]: values };
+			else if (allowedParams(src).includes(field) && values.length === 1)
 				next.params = { ...(next.params ?? {}), [field]: values[0] };
 			else skipped.push(fieldLabel(opts.catalog, field));
 			continue;
