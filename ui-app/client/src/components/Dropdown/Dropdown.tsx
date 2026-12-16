@@ -740,8 +740,14 @@ function DropdownComponent(props: Readonly<ComponentProps>) {
 
 	useEffect(() => {
 		if (!showDropdown || closeOnMouseLeave) return;
-		const closeFunction = () => {
+		const closeFunction = (e: MouseEvent) => {
 			if (mouseIsInside) return;
+			// A press on the open list or on the field itself is not outside, even when no
+			// mouse enter came first (a tap on a phone, LZT-3044).
+			const t = e.target;
+			if (isInPanel(t)) return;
+			const wrapper = inputRef.current?.closest('.compDropdown');
+			if (t instanceof Node && wrapper?.contains(t)) return;
 			handleClose();
 		};
 		window.addEventListener('mousedown', closeFunction);
@@ -1283,9 +1289,10 @@ function DropdownComponent(props: Readonly<ComponentProps>) {
 			hideClearContentIcon={true}
 			blurHandler={e => {
 				if (mouseIsInside) return;
-				// focusSearchOnOpen moves the focus into the list's own search box: that is
-				// not leaving the control.
-				if (focusSearchOnOpen && isInPanel(e?.relatedTarget)) return;
+				// Focus moving into the open list (its search box) is not leaving the control:
+				// on a phone a tap there gives no mouse enter first, so mouseIsInside is still
+				// false (LZT-3044).
+				if (isInPanel(e?.relatedTarget)) return;
 				setFocus(false);
 				setShowDropdown(false);
 			}}
