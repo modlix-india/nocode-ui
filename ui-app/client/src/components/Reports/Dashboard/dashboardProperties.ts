@@ -1,6 +1,11 @@
-import { SCHEMA_BOOL_COMP_PROP, SCHEMA_STRING_COMP_PROP } from '../../../constants';
+import {
+	SCHEMA_ANY_COMP_PROP,
+	SCHEMA_BOOL_COMP_PROP,
+	SCHEMA_STRING_COMP_PROP,
+} from '../../../constants';
 import {
 	ComponentPropertyDefinition,
+	ComponentPropertyEditor,
 	ComponentPropertyGroup,
 	ComponentStylePropertyDefinition,
 } from '../../../types/common';
@@ -112,6 +117,58 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 			"Export PDF and Export file for the whole dashboard in the bar. Off hides them; each widget's own menu keeps its exports.",
 		group: ComponentPropertyGroup.BASIC,
 		defaultValue: true,
+	},
+	{
+		name: 'sharedFilters',
+		schema: SCHEMA_ANY_COMP_PROP,
+		displayName: 'Shared Filters',
+		description:
+			'Filters a page sets above the dashboard, as {"period":"LAST_7_DAYS","from":"2026-12-01","to":"2026-12-07","quick":{"platform":["META"],"adAccountId":["id"],"productId":["id"]}} (period: TODAY, YESTERDAY, THIS_WEEK, THIS_MONTH, LAST_MONTH, LAST_7_DAYS, LAST_30_DAYS, LAST_90_DAYS, THIS_QUARTER, LAST_QUARTER, THIS_FY, LAST_FY, LAST_12_MONTHS, ALL_TIME or CUSTOM with from and to; quick keys are the catalog quick filters, each a list or one plain value, empty for none). Set: every widget reads these instead of the dashboard bar picks. Not set: the dashboard bar as before.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'hideBar',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Hide Dashboard Bar',
+		description:
+			"The page draws the dashboard's bar (Period and quick filters, Reset to defaults, More) itself, so the dashboard shows only its tiles. The widget library keeps its own bar.",
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'command',
+		schema: SCHEMA_ANY_COMP_PROP,
+		displayName: 'Page Command',
+		description:
+			'A command from the page\'s own buttons: {"n":"<any new value for each press>","action":"exportPdf" | "exportFile" | "importFile" | "addWidget"} (the actions of the bar\'s More menu). It runs once for each new n, when the dashboard has loaded.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'onCount',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'On Widget Count',
+		editor: ComponentPropertyEditor.EVENT_SELECTOR,
+		description:
+			"A page event function run after the number of widgets on the dashboard is known or changes. The count is written to the component's binding path first.",
+		group: ComponentPropertyGroup.EVENTS,
+	},
+	{
+		name: 'compactLibrary',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Compact Widget Catalog',
+		description:
+			'Widget library only (Show: Widget library). On: one top bar with the count (n of 100 saved, m of 24 on the dashboard), Data, Reset to defaults and New widget, the Describe the report you want bar under it, and the widgets as four columns of compact cards, each with a type badge, an On dashboard switch and a menu with Edit, Style, Duplicate and Delete. New widgets can be put on the dashboard as they are saved. Off: the library as it was.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'allowDataImport',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Allow Data Import',
+		description:
+			"Shows Your data (CSV files) in the library's Data menu and lets the widget builder use the user's own datasets: import CSV files, rename, replace and delete them (<namespace>.reportDatasetSave, reportDatasetList and reportDatasetDelete). Off by default.",
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
 	},
 	{
 		name: 'catalogFunction',
