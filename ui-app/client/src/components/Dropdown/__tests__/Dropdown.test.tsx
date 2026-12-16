@@ -742,6 +742,46 @@ describe('focusSearchOnOpen', () => {
 	});
 });
 
+// LZT-3044: on a phone a tap gives no mouse enter before the focus moves, so the list must not
+// depend on mouseIsInside to stay open while the search box takes the focus.
+describe('a tap on the search box (no mouse enter)', () => {
+	const searchBox = () => document.querySelector<HTMLInputElement>('._dropdownSearchBox');
+
+	it('keeps the list open when the focus moves from the field into the search box', () => {
+		render();
+		openPanel();
+		const box = searchBox()!;
+		act(() => {
+			box.focus();
+		});
+		expect(document.activeElement).toBe(box);
+		expect(searchBox()).not.toBeNull();
+		expect(optionLabels()).toEqual(['CLIENT A', 'Fincity', 'RajaAvinash']);
+	});
+
+	it('keeps the list open on a press on the list itself (its search row, not an option)', () => {
+		render();
+		openPanel();
+		const row = searchBox()!.parentElement!;
+		act(() => {
+			row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+		});
+		expect(searchBox()).not.toBeNull();
+	});
+
+	it('still closes on a press outside the field and the list', () => {
+		render();
+		openPanel();
+		const outside = document.createElement('div');
+		document.body.appendChild(outside);
+		act(() => {
+			outside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+		});
+		expect(searchBox()).toBeNull();
+		outside.remove();
+	});
+});
+
 describe('child as the option row template', () => {
 	const ACCOUNTS = [
 		{ code: 'A1', name: 'Cityville', ext: '852565919728055' },
