@@ -400,6 +400,7 @@ ${PREFIX} ._afRadio { display: flex; gap: 6px; align-items: center; }
 ${PREFIX} ._afCond { display: flex; flex-direction: column; gap: 6px; }
 ${PREFIX} ._afCondRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 ${PREFIX} ._afCondRow > ._afSelect, ${PREFIX} ._afCondRow > ._afInput { flex: 1 1 90px; }
+${PREFIX} ._afCondRow > ._afInput[type='datetime-local'], ${PREFIX} ._afCondRow > ._afInput[type='date'] { flex: 1 1 100%; }
 ${PREFIX} ._afJoiner { align-self: flex-start; }
 ${PREFIX} ._afMulti { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1 1 100%; }
 ${PREFIX} ._afMulti ._afInput, ${PREFIX} ._afMulti ._afSelect { flex: 1 1 120px; }
