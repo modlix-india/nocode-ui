@@ -40,10 +40,15 @@ import { stableArgs } from './automationApi';
 import {
 	carryValue,
 	conditionProblem,
+	inputToTime,
+	isReference,
+	isTimeKind,
 	listOf,
 	numberTyping,
 	operatorKind,
 	patternProblem,
+	timeOperatorWords,
+	timeToInput,
 	valueKindOf,
 } from './conditionValues';
 import { useOptionsState } from './useOptions';
@@ -518,16 +523,14 @@ function ConditionRow({
 			: conditionProblem(leaf.operator, leaf.value, leaf.toValue, vkind);
 	const bad = !!problem;
 	// A box that reads what the field holds: a number for the number comparisons, a date, a date and time, or text.
+	// LZT-3048: a time field shows a date (and time) picker for every comparison of one value or a range, and
+	// keeps epoch seconds, as its runs hand the time over; a reference (`{{...}}`) stays a text box.
+	const timed =
+		isTimeKind(vkind) && (kind === 'numeric' || kind === 'single' || kind === 'range');
 	const plainInput = (val: any, set: (x: any) => void, which: string) => {
-		const numeric = kind === 'numeric' || (kind === 'range' && vkind === 'number');
-		const type =
-			kind === 'range' && !numeric
-				? vkind === 'date'
-					? 'date'
-					: vkind === 'datetime'
-						? 'datetime-local'
-						: 'text'
-				: 'text';
+		const picker = timed && !isReference(val);
+		const numeric = !timed && (kind === 'numeric' || (kind === 'range' && vkind === 'number'));
+		const type = picker ? (vkind === 'date' ? 'date' : 'datetime-local') : 'text';
 		// "is between": each box says which end it is ("From", "Up to").
 		const end = kind === 'range' ? which.charAt(0).toUpperCase() + which.slice(1) : '';
 		const box = (
@@ -541,8 +544,16 @@ function ConditionRow({
 					end ||
 					(numeric ? 'A number' : kind === 'text' ? 'Text, % for any text' : undefined)
 				}
-				value={val ?? ''}
-				onChange={e => set(numeric ? numberTyping(e.target.value) : e.target.value)}
+				value={picker ? timeToInput(val, vkind) : (val ?? '')}
+				onChange={e =>
+					set(
+						picker
+							? inputToTime(e.target.value, vkind)
+							: numeric
+								? numberTyping(e.target.value)
+								: e.target.value,
+					)
+				}
 			/>
 		);
 		// Date boxes show no placeholder, so their end is written beside them.
@@ -597,7 +608,7 @@ function ConditionRow({
 						delete next.toValue;
 					} else {
 						// The value follows the new comparison: a list for "is one of", one value back from it.
-						next.value = carryValue(leaf.operator, e.target.value, leaf.value);
+						next.value = carryValue(leaf.operator, e.target.value, leaf.value, vkind);
 					}
 					if (e.target.value !== 'BETWEEN') delete next.toValue;
 					onChange(next);
@@ -605,7 +616,7 @@ function ConditionRow({
 			>
 				{OPERATORS.map(o => (
 					<option key={o.value} value={o.value}>
-						{o.label}
+						{timeOperatorWords(o.value, vkind) ?? o.label}
 					</option>
 				))}
 			</select>
