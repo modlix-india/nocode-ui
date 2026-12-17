@@ -337,6 +337,8 @@ export function effectiveSpec(
 	const d = opts.dashboard;
 	const source = opts.catalog?.sources?.[spec.source];
 	const isFunction = source?.kind === 'FUNCTION';
+	// ADZ-2716: a host source's rows are the page's (it follows the page's own filter bar): nothing to apply here.
+	if (source?.host) return { spec: next, skipped };
 	const periodFilter = (field: string): ReportFilter =>
 		d?.period === 'CUSTOM'
 			? { field, period: 'CUSTOM', from: d.from, to: d.to }
@@ -435,7 +437,7 @@ export function valuesSpec(
 /** Sources a user may report on (not `lookupOnly`), in a stable order (catalog order is not kept). */
 export function reportSources(catalog: ReportCatalog | undefined): Array<[string, CatalogSource]> {
 	return Object.entries(catalog?.sources ?? {})
-		.filter(([, s]) => s && !s.lookupOnly)
+		.filter(([, s]) => s && !s.lookupOnly && !s.host)
 		.sort((a, b) => (a[1].label ?? a[0]).localeCompare(b[1].label ?? b[0]));
 }
 

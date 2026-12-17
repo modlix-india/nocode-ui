@@ -82,7 +82,7 @@ import {
 import { Icon, MultiPick, PickOption, useDismiss } from './common';
 import { useCatalog, useWidth } from './hooks';
 import { EditorValue, ReportEditorView } from './ReportEditorView';
-import { ReportWidgetView, WidgetExportApi } from './ReportWidgetView';
+import { ReportWidgetView, WidgetAction, WidgetExportApi } from './ReportWidgetView';
 import { Dialog, Pop } from './portal';
 import { ListAsk, ReportCards } from './ReportCards';
 import { aiUrl } from '../reportAi';
@@ -159,6 +159,13 @@ export interface DashboardViewProps {
 	compactLibrary?: boolean;
 	/** ADZ-2656: the app's dataset functions, so the builder can import CSV data (Data menu). */
 	datasets?: DatasetFunctions;
+	/**
+	 * ADZ-2716: what the page holds for the widgets over a host source (`source.host`): the rows at `items`,
+	 * `nai` (AI actions in all), `busy`. Every widget gets the same object.
+	 */
+	hostData?: any;
+	/** ADZ-2716: a row button, Refresh or "All recommendations" of a widget that the page handles. */
+	onAction?: (action: WidgetAction) => void;
 }
 
 /** Copy / Move to group: the widget and the choice so far. */
@@ -529,6 +536,8 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 				isNew={item.isNew}
 				defaultId={r.defaultId}
 				appDefault={r.byReference}
+				hostData={props.hostData}
+				onAction={props.onAction}
 				cross={cross.length ? cross : undefined}
 				onCrossFilter={addCross}
 				pdfFunction={pdfFunction}
@@ -1231,6 +1240,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 
 			{mode === 'library' ? (
 				<ReportCards
+					hostData={props.hostData}
 					compact={props.compactLibrary}
 					doc={doc}
 					catalog={catalog}

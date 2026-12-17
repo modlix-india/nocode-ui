@@ -59,6 +59,15 @@ export const REPORT_VARS: Array<{ n: string; dn: string; dv: string; cp: string 
 	{ n: 'reportNumberFont', dn: 'Big Number Font', dv: '<senaryFont>', cp: '--rp-kpi-font' },
 	{ n: 'reportSmallFont', dn: 'Small Font', dv: '<quaternaryFont>', cp: '--rp-small-font' },
 	{ n: 'reportRadius', dn: 'Card Corner Radius', dv: '8px', cp: '--rp-radius' },
+	// ADZ-2716: the severity chips of the action queue widget, from the theme's own severity colours.
+	{ n: 'reportSeverityCritical', dn: 'Severity Critical', dv: '<severityCriticalColor>', cp: '--rp-sev-critical' },
+	{ n: 'reportSeverityCriticalWash', dn: 'Severity Critical Fill', dv: '<severityCriticalWashColor>', cp: '--rp-sev-critical-wash' },
+	{ n: 'reportSeverityHigh', dn: 'Severity High', dv: '<severityHighColor>', cp: '--rp-sev-high' },
+	{ n: 'reportSeverityHighWash', dn: 'Severity High Fill', dv: '<severityHighWashColor>', cp: '--rp-sev-high-wash' },
+	{ n: 'reportSeverityOpportunity', dn: 'Severity Opportunity', dv: '<severityOpportunityColor>', cp: '--rp-sev-opportunity' },
+	{ n: 'reportSeverityOpportunityWash', dn: 'Severity Opportunity Fill', dv: '<severityOpportunityWashColor>', cp: '--rp-sev-opportunity-wash' },
+	{ n: 'reportSeverityHousekeeping', dn: 'Severity Housekeeping', dv: '<severityHousekeepingColor>', cp: '--rp-sev-housekeeping' },
+	{ n: 'reportSeverityHousekeepingWash', dn: 'Severity Housekeeping Fill', dv: '<severityHousekeepingWashColor>', cp: '--rp-sev-housekeeping-wash' },
 	// LZT-2976: the stepped funnel's level colours (blue, red, orange, yellow, light blue, teal,
 	// green, a second green, a neutral grey), from the theme's own status colours where it has one.
 	{ n: 'reportFunnelColor1', dn: 'Funnel Colour 1', dv: '#3B82F6', cp: '--rp-funnel-1' },

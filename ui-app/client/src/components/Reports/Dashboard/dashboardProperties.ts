@@ -153,6 +153,31 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.EVENTS,
 	},
 	{
+		name: 'hostDataPath',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Page Data Path For Widgets',
+		description:
+			'The store path of what the page holds for widgets over a page fed source (a catalog source with `host`), e.g. Page.queue: an object with `items` (the rows, most urgent first), `nai` (how many AI actions there are in all) and `busy` (the page is loading them). The dashboard follows changes under that path.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'actionPath',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Action Store Path',
+		description:
+			'Where a widget button press is written, e.g. Page.act, as {"n": <press count>, "widget": <widget id>, "action": "row" | "refresh" | "all", "row": <the row>}. The On Action event runs right after.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'onAction',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'On Widget Action',
+		editor: ComponentPropertyEditor.EVENT_SELECTOR,
+		description:
+			'A page event function run after a widget button press (a row button of the action queue or of a table with a row action, or Refresh of a widget the page feeds). What was pressed is in the Action Store Path.',
+		group: ComponentPropertyGroup.EVENTS,
+	},
+	{
 		name: 'compactLibrary',
 		schema: SCHEMA_BOOL_COMP_PROP,
 		displayName: 'Compact Widget Catalog',

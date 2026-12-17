@@ -89,6 +89,7 @@ import { Dialog, Pop, RpPortal, useEscape } from './portal';
 import { RecordsPanel } from './RecordsPanel';
 import { StylePanel } from './StylePanel';
 import { SteppedFunnel } from './SteppedFunnel';
+import { ActionQueue, QueueRow } from './ActionQueue';
 
 const ReportChart = React.lazy(() => import(/* webpackChunkName: "ReportChart" */ './ReportChart'));
 
@@ -146,6 +147,22 @@ export interface ReportWidgetViewProps {
 	mini?: boolean;
 	/** How the numbers are worked out (the app default's help): an info button shows it. */
 	help?: string;
+	/**
+	 * ADZ-2716: what the page holds for a host source (`source.host`): the rows at `items`, the count of AI actions
+	 * at `nai`, `busy` while the page loads them.
+	 */
+	hostData?: any;
+	/** ADZ-2716: a row button, Refresh or "All recommendations" of a host or table widget: the page decides. */
+	onAction?: (action: WidgetAction) => void;
+}
+
+/** What a widget hands to the page (the Dashboard component's `onAction`). */
+export interface WidgetAction {
+	action: 'row' | 'refresh' | 'all';
+	/** The catalog default's id (else the widget's title). */
+	widget: string;
+	row?: Record<string, any>;
+	href?: string;
 }
 
 export interface WidgetExportApi {
@@ -194,9 +211,10 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const widen =
 		!!dflt?.overTime &&
 		(props.dashboard?.period === 'TODAY' || props.dashboard?.period === 'YESTERDAY');
+	const widenTo = dflt?.widenTo ?? 'LAST_30_DAYS';
 	const dashboard = useMemo(
-		() => (widen ? { ...props.dashboard, period: 'LAST_30_DAYS' as const } : props.dashboard),
-		[widen, props.dashboard],
+		() => (widen ? { ...props.dashboard, period: widenTo } : props.dashboard),
+		[widen, widenTo, props.dashboard],
 	);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const chartRef = useRef<ReportChartHandle>(null);
@@ -213,7 +231,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const [records, setRecords] = useState<{ extra?: SessionFilter[] } | undefined>(undefined);
 	const [full, setFull] = useState(false);
 	const [forceBlocked, setForceBlocked] = useState(false);
-	const [state, setState] = useState<RunState>({ status: 'idle' });
+	const [runState, setState] = useState<RunState>({ status: 'idle' });
 	const [compare, setCompare] = useState<CompareTo | undefined>(spec.compare?.to);
 	const [more, setMore] = useState<MoreState | undefined>(undefined);
 	const [zoomed, setZoomed] = useState(false);
@@ -236,6 +254,25 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		: styled;
 	const style = view.style ?? {};
 	const source = catalog?.sources?.[spec.source];
+	// ADZ-2716: a host source's rows are the page's: no run, the rows come from `hostData`.
+	const hostName = source?.host;
+	const hostItems: Array<Record<string, any>> | undefined = hostName
+		? Array.isArray(props.hostData?.items)
+			? props.hostData.items
+			: []
+		: undefined;
+	const hostOut = useMemo<ReportSuccess | undefined>(() => {
+		if (!hostItems || !source) return undefined;
+		const columns = Object.entries(source.columns ?? {}).map(([key, c]: [string, any]) => ({
+			key,
+			label: c?.label,
+			kind: c?.kind,
+			format: c?.format,
+			hidden: !!c?.hidden,
+		}));
+		return { ok: true, columns, rows: hostItems };
+	}, [hostItems, source]);
+	const state: RunState = hostOut ? { status: 'ok', out: hostOut } : runState;
 
 	const eff = useMemo(() => {
 		const { compare: _saved, ...plain } = spec;
@@ -339,8 +376,8 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	};
 
 	useEffect(() => {
-		run(false);
-	}, [runKey, run]);
+		if (!hostName) run(false);
+	}, [runKey, run, hostName]);
 
 	// Auto refresh, paused while the tab is hidden; on return an overdue widget refreshes.
 	const refreshMin = props.refreshMin ?? 0;
@@ -382,9 +419,18 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const out = useMemo(() => {
 		const o = state.out;
 		if (!o) return undefined;
-		const all = more?.rows.length ? { ...o, rows: [...o.rows, ...more.rows] } : o;
+		let all = more?.rows.length ? { ...o, rows: [...o.rows, ...more.rows] } : o;
+		// ADZ-2716: the source's own column order (a function source's columns come in no fixed order).
+		const order = source?.columnOrder;
+		if (order?.length) {
+			const at = (k: string) => {
+				const i = order.indexOf(k);
+				return i < 0 ? order.length : i;
+			};
+			all = { ...all, columns: [...all.columns].sort((a, b) => at(a.key) - at(b.key)) };
+		}
 		return normalizeCompare(all, compareLabel);
-	}, [state.out, more?.rows, compareLabel]);
+	}, [state.out, more?.rows, compareLabel, source?.columnOrder]);
 	// More pages while the last page read came back full (or the runner's total says so).
 	const loadedRows = (state.out?.rows.length ?? 0) + (more?.rows.length ?? 0);
 	// The runner gives a paging function's row count in `paging.total` (or a top level total).
@@ -466,7 +512,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		: undefined;
 	// "View all" belongs under a list of rows (the old dashboard's lists), not under a chart.
 	const moreHref =
-		source?.moreLink?.path && (view.type === 'TABLE' || view.type === 'LIST')
+		source?.moreLink?.path && (view.type === 'TABLE' || view.type === 'LIST') && !style.queue
 			? fillLink(source.moreLink.path, linkCtx)
 			: undefined;
 	const countLink = countLinkOf(catalog, spec, props.defaultId);
@@ -650,7 +696,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 					<span className="_rpMuted">{fit.reason}</span>
 				</div>
 			);
-		if (!shown.rows.length && view.type !== 'KPI')
+		if (!shown.rows.length && view.type !== 'KPI' && !(view.type === 'LIST' && style.queue))
 			return (
 				<div className="_rpState">
 					<span className="_rpMuted">No data for this period</span>
@@ -692,9 +738,45 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						rowHref={rowHref}
 						cellHref={cellHref}
 						navigate={navigate}
+						stack={source?.stack}
+						rowAction={
+							source?.rowAction && props.onAction
+								? {
+										label: source.rowAction.label,
+										onPress: row =>
+											props.onAction!({
+												action: 'row',
+												widget: props.defaultId ?? title,
+												row,
+											}),
+									}
+								: undefined
+						}
 					/>
 				);
 			case 'LIST':
+				if (style.queue)
+					return (
+						<ActionQueue
+							rows={shown.rows as QueueRow[]}
+							nAi={
+								Number.isFinite(Number(props.hostData?.nai))
+									? Number(props.hostData?.nai)
+									: undefined
+							}
+							busy={!!props.hostData?.busy}
+							maxRows={style.maxRows}
+							allHref={source?.moreLink?.path}
+							onRow={row =>
+								props.onAction?.({
+									action: 'row',
+									widget: props.defaultId ?? title,
+									row,
+								})
+							}
+							onAll={href => navigate(href)}
+						/>
+					);
 				return (
 					<List
 						out={shown}
@@ -841,7 +923,14 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 								icon="fa-rotate-right"
 								label={forceBlocked ? 'Refreshed just now' : 'Refresh'}
 								disabled={forceBlocked || state.status === 'loading'}
-								onClick={() => run(true)}
+								onClick={() =>
+									hostName
+										? props.onAction?.({
+												action: 'refresh',
+												widget: props.defaultId ?? title,
+											})
+										: run(true)
+								}
 							/>
 							<IconButton
 								icon="fa-ellipsis-vertical"
@@ -883,14 +972,14 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 									popRef={popRef}
 									role="menu"
 								>
-									{props.onEdit ? (
+									{props.onEdit && !hostName ? (
 										<MenuItem
 											icon="fa-pen"
 											label="Edit"
 											onClick={() => (setPop(undefined), props.onEdit!())}
 										/>
 									) : null}
-									{props.onDuplicate ? (
+									{props.onDuplicate && !hostName ? (
 										<MenuItem
 											icon="fa-copy"
 											label="Duplicate"

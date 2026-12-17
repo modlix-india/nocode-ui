@@ -111,6 +111,8 @@ export function DataTable({
 	rowHref,
 	cellHref,
 	navigate,
+	rowAction,
+	stack,
 }: Readonly<{
 	out: ReportSuccess;
 	fmt: FormatOptions;
@@ -119,6 +121,10 @@ export function DataTable({
 	rowHref?: (row: Record<string, any>) => string | undefined;
 	cellHref?: (row: Record<string, any>, key: string) => string | undefined;
 	navigate?: Navigator;
+	/** ADZ-2716: a button at the end of each row (the source's `rowAction`); a press hands the row to the page. */
+	rowAction?: { label: string; onPress: (row: Record<string, any>) => void };
+	/** ADZ-2716: a column's value with the muted value of another key of the row under it (`{name: 'sub'}`). */
+	stack?: Record<string, string>;
 }>) {
 	const cols = useMemo(() => visibleColumns(out), [out]);
 	const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | undefined>(undefined);
@@ -165,6 +171,9 @@ export function DataTable({
 								{sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
 							</th>
 						))}
+						{rowAction ? (
+							<th className="_rpRowAct" aria-label={rowAction.label} />
+						) : null}
 					</tr>
 				</thead>
 				<tbody>
@@ -199,9 +208,28 @@ export function DataTable({
 												: {})}
 										>
 											{text}
+											{stack?.[c.key] && r[stack[c.key]] ? (
+												<div className="_rpMuted">
+													{String(r[stack[c.key]])}
+												</div>
+											) : null}
 										</td>
 									);
 								})}
+								{rowAction ? (
+									<td className="_rpRowAct">
+										<button
+											type="button"
+											className="_rpBtn _rpRowBtn"
+											onClick={e => {
+												e.stopPropagation();
+												rowAction.onPress(r);
+											}}
+										>
+											{rowAction.label}
+										</button>
+									</td>
+								) : null}
 							</tr>
 						);
 					})}
