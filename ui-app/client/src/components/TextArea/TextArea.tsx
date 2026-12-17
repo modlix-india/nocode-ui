@@ -19,7 +19,11 @@ import { runEvent } from '../util/runEvent';
 import useDefinition from '../util/useDefinition';
 import { flattenUUID } from '../util/uuid';
 import TextAreaStyle from './TextAreaStyle';
-import { propertiesDefinition, stylePropertiesDefinition } from './textAreaProperties';
+import {
+	propertiesDefinition,
+	stylePropertiesDefinition,
+	textAreaResizeClass,
+} from './textAreaProperties';
 import { styleProperties, styleDefaults, stylePropertiesForTheme } from './textAreaStyleProperties';
 import { findPropertyDefinitions } from '../util/lazyStylePropertyUtil';
 import { makeTempPath } from '../../context/TempStore';
@@ -75,6 +79,7 @@ function TextArea(props: Readonly<ComponentProps>) {
 			hideClearButton,
 			maxChars,
 			rows,
+			resize,
 			editRequestIcon,
 			editConfirmIcon,
 			editCancelIcon,
@@ -350,7 +355,7 @@ function TextArea(props: Readonly<ComponentProps>) {
 
 	return (
 		<CommonInputText
-			cssPrefix="comp compTextArea"
+			cssPrefix={`comp compTextArea ${textAreaResizeClass(resize)}`.trim()}
 			trailingActions={trailingActions}
 			id={key}
 			noFloat={noFloat}
