@@ -1,0 +1,6 @@
+helper C (step 7, 17 Dec), local only, no commits:
+ui-app/client/src/App/fontPacks.ts
+ui-app/client/src/App/__tests__/fontPacks.test.ts
+ui-app/client/src/components/PageEditor/sidekickAgent.ts (new)
+ui-app/client/src/components/PageEditor/__tests__/sidekickAgent.test.ts (new)
+ui-app/client/src/components/PageEditor/LazyPageEditor.tsx (sidekick endpoint lines only)
