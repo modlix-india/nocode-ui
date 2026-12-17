@@ -1,5 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+	addListenerAndCallImmediatelyWithChildrenActivity,
+	getDataFromPath,
 	getPathFromLocation,
 	PageStoreExtractor,
 	setData,
@@ -14,6 +16,7 @@ import { usePageEvents } from '../pageEvents';
 import { defaultCatalogFunction, defaultRunFunction } from '../reportApi';
 import { DatasetListDialog, dayOrderFor } from '../ui/Datasets';
 import { GroupedDashboardView } from '../ui/GroupedDashboardView';
+import type { WidgetAction } from '../ui/ReportWidgetView';
 import { useCatalog, useTransport } from '../ui/hooks';
 import { propertiesDefinition, stylePropertiesDefinition } from './dashboardProperties';
 
@@ -52,6 +55,35 @@ export default function LazyDashboard(props: Readonly<ComponentProps>) {
 			event(countEvent)?.();
 		},
 		[countPath, countEvent, event, context.pageName],
+	);
+	// ADZ-2716: a widget over a page fed source hands its button presses to the page: the press is written to
+	// `actionPath` ({n, widget, action, row, href}, n counts the presses) and the page's onAction event runs.
+	// The rows come from the page's store object (changes under it included, not only a new object).
+	const hostDataPath = (properties.hostDataPath as string) || undefined;
+	const [hostData, setHostData] = useState<any>(undefined);
+	useEffect(() => {
+		if (!hostDataPath) return;
+		const read = () => {
+			const v = getDataFromPath(hostDataPath, [], pageExtractor);
+			// A new object each time, so the widgets draw again when something under the path changed.
+			setHostData(isObject(v) ? { ...v } : v);
+		};
+		return addListenerAndCallImmediatelyWithChildrenActivity(
+			context.pageName,
+			read,
+			hostDataPath,
+		);
+	}, [hostDataPath, context.pageName, pageExtractor]);
+	const actionPath = (properties.actionPath as string) || undefined;
+	const actionEvent = properties.onAction as string | undefined;
+	const pressCount = useRef(0);
+	const onAction = useCallback(
+		(a: WidgetAction) => {
+			pressCount.current += 1;
+			if (actionPath) setData(actionPath, { ...a, n: pressCount.current }, context.pageName);
+			event(actionEvent)?.();
+		},
+		[actionPath, actionEvent, event, context.pageName],
 	);
 	// ADZ-2656: Data > Your data (CSV files), as the ReportLibrary has it (off by default).
 	const runFunction = (properties.runFunction as string) || defaultRunFunction(ns);
@@ -93,6 +125,8 @@ export default function LazyDashboard(props: Readonly<ComponentProps>) {
 				hideBar={!!properties.hideBar}
 				command={isObject(properties.command) ? properties.command : undefined}
 				onCount={countPath || countEvent ? onCount : undefined}
+				hostData={hostDataPath ? hostData : undefined}
+				onAction={actionPath || actionEvent ? onAction : undefined}
 				compactLibrary={!!properties.compactLibrary}
 				datasets={dataFns}
 				onYourData={dataFns ? () => setShowData(true) : undefined}

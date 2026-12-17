@@ -128,6 +128,7 @@ function Mini(
 		catalog: ReportCatalog;
 		spec: any;
 		name: string;
+		hostData?: any;
 	}>,
 ) {
 	const ref = useRef<HTMLDivElement>(null);
@@ -141,6 +142,7 @@ function Mini(
 					catalog={props.catalog}
 					spec={props.spec}
 					name={props.name}
+					hostData={props.hostData}
 					compact
 					mini
 				/>
@@ -160,7 +162,10 @@ export function ReportCards({
 	onDelete,
 	onTransfer,
 	compact,
+	hostData,
 }: Readonly<{
+	/** ADZ-2716: the page's rows for widgets over a host source (their preview). Such a widget has no Edit or Duplicate. */
+	hostData?: any;
 	/**
 	 * ADZ-2656: the compact catalog: four columns, a type badge on the preview and Style in the
 	 * menu; the count line is the page bar's. Off (default): the cards as before.
@@ -234,6 +239,7 @@ export function ReportCards({
 									catalog={catalog}
 									spec={r.spec}
 									name={r.name}
+									hostData={hostData}
 								/>
 								<div className="_rpCardBody">
 									<div className="_rpCardName" title={r.name}>
@@ -285,21 +291,23 @@ export function ReportCards({
 												align="right"
 												role="menu"
 											>
-												<button
-													type="button"
-													role="menuitem"
-													className="_rpMenuItem"
-													onClick={() => {
-														setMenu(undefined);
-														onEdit(id, {
-															name: r.name,
-															spec: r.spec,
-															refreshMin: r.refreshMin ?? 0,
-														});
-													}}
-												>
-													<Icon name="fa-pen" /> Edit
-												</button>
+												{catalog.sources?.[r.spec.source]?.host ? null : (
+													<button
+														type="button"
+														role="menuitem"
+														className="_rpMenuItem"
+														onClick={() => {
+															setMenu(undefined);
+															onEdit(id, {
+																name: r.name,
+																spec: r.spec,
+																refreshMin: r.refreshMin ?? 0,
+															});
+														}}
+													>
+														<Icon name="fa-pen" /> Edit
+													</button>
+												)}
 												{compact ? (
 													<button
 														type="button"
@@ -313,17 +321,21 @@ export function ReportCards({
 														<Icon name="fa-palette" /> Style
 													</button>
 												) : null}
-												<button
-													type="button"
-													role="menuitem"
-													className="_rpMenuItem"
-													onClick={() => {
-														setMenu(undefined);
-														apply(d => duplicateWidget(d, id, catalog));
-													}}
-												>
-													<Icon name="fa-clone" /> Duplicate
-												</button>
+												{catalog.sources?.[r.spec.source]?.host ? null : (
+													<button
+														type="button"
+														role="menuitem"
+														className="_rpMenuItem"
+														onClick={() => {
+															setMenu(undefined);
+															apply(d =>
+																duplicateWidget(d, id, catalog),
+															);
+														}}
+													>
+														<Icon name="fa-clone" /> Duplicate
+													</button>
+												)}
 												{onTransfer ? (
 													<button
 														type="button"
