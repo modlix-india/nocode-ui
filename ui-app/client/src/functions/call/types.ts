@@ -92,6 +92,27 @@ export interface CallState {
 	error?: string;
 }
 
+/**
+ * LZT-3049: who ended a browser call. `agent_click` the agent's Hangup, `browser_auto` the engine
+ * itself (see endPath), `remote_bye` the far side ended an answered call, `remote_cancel` the far
+ * side ended a call before it was answered, `network` the connection or media failed during it.
+ */
+export type EndedBy = 'agent_click' | 'browser_auto' | 'remote_bye' | 'remote_cancel' | 'network';
+
+/** What the engine notes before it ends a call itself: who, and by which path (browser_auto). */
+export interface EndMark {
+	by: EndedBy;
+	path?: string;
+}
+
+/** How a call ended, as the adapter saw it: the mark, or the provider's end with its SIP code. */
+export interface CallEndDetail {
+	by: EndedBy;
+	path: string;
+	sipCode: number | null;
+	sipReason: string;
+}
+
 /** What an adapter reports; the session merges it into the state. */
 export type CallStatePatch = Partial<CallState>;
 
@@ -120,6 +141,16 @@ export interface CallAdapter {
 	 * the sign out, so a phone being torn down cannot stay registered.
 	 */
 	disconnect(): Promise<void> | void;
+	/**
+	 * LZT-3049, optional: who is about to end the call now up and why, noted before the engine's
+	 * hangup or disconnect, so the provider's end that follows is not taken for the far side's.
+	 */
+	markEnd?(mark: EndMark): void;
+	/**
+	 * LZT-3049, optional: how the last call ended as the adapter saw it (its mark, or the
+	 * provider's end with its code), once: it is cleared when read and when a new call starts.
+	 */
+	takeEnd?(): CallEndDetail | undefined;
 	/** Called once, before register. The adapter reports SDK events through it. */
 	onStateChange(listener: CallStateListener): void;
 }
