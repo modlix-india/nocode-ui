@@ -212,6 +212,22 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		group: ComponentPropertyGroup.ADVANCED,
 	},
 	{
+		name: 'resize',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Resize',
+		description: 'Whether the user can drag the bottom edge to change the height.',
+		defaultValue: 'none',
+		group: ComponentPropertyGroup.ADVANCED,
+		enumValues: [
+			{ name: 'none', displayName: 'None', description: 'Fixed height' },
+			{
+				name: 'vertical',
+				displayName: 'Vertical',
+				description: 'The user can drag to change the height',
+			},
+		],
+	},
+	{
 		name: 'onClear',
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'On Clear',
@@ -361,4 +377,10 @@ const stylePropertiesDefinition: ComponentStylePropertyDefinition = {
 	],
 };
 
-export { propertiesDefinition, stylePropertiesDefinition };
+// Class added to the root when the user may drag the height; TextAreaStyle turns it into
+// `resize: vertical` on the textarea. Anything else keeps the default `resize: none`.
+function textAreaResizeClass(resize?: string): string {
+	return resize === 'vertical' ? '_resizeVertical' : '';
+}
+
+export { propertiesDefinition, stylePropertiesDefinition, textAreaResizeClass };
