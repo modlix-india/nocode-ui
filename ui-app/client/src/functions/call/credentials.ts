@@ -18,9 +18,12 @@ import { CallCredentials } from './types';
 export class CredentialError extends Error {
 	/** Not worth asking again: the server refused (not enabled, not allowed), not a network blip. */
 	readonly permanent: boolean;
-	constructor(message: string, permanent: boolean) {
+	/** The HTTP status of a failed request; 0 when there was no answer or the body was unusable. */
+	readonly status: number;
+	constructor(message: string, permanent: boolean, status = 0) {
 		super(message);
 		this.permanent = permanent;
+		this.status = status;
 	}
 }
 
@@ -53,7 +56,7 @@ const serverFetch: CredentialFetcher = async (fn, args) => {
 	const namespace = fn.slice(0, dot).trim();
 	const name = fn.slice(dot + 1).trim();
 	if (dot <= 0 || !name || !namespace)
-		throw new CredentialError(`"${fn}" is not a Namespace.name function.`, true);
+		throw new CredentialError(`"${fn}" is not a Namespace.name function.`, true, 400);
 	let data: any;
 	try {
 		// Relative on purpose: the gateway reads the app and client from the page's own path.
@@ -69,6 +72,7 @@ const serverFetch: CredentialFetcher = async (fn, args) => {
 		throw new CredentialError(
 			`The calling credential could not be fetched${status ? ` (${status})` : ''}.`,
 			status >= 400 && status < 500 && status !== 408 && status !== 429,
+			status,
 		);
 	}
 	return functionOutput(data);
@@ -90,6 +94,52 @@ export function callServerFunction(
 	args: Record<string, any>,
 ): Promise<Record<string, any>> {
 	return fetcher(fn, args ?? {});
+}
+
+/**
+ * The same call as callServerFunction while the page is closing (LZT-3049): a `fetch` with
+ * `keepalive`, which the browser finishes after the page is gone. Not sendBeacon: that cannot carry
+ * the Authorization header. Answers the function's output like callServerFunction, and fails the
+ * same way: a CredentialError with the HTTP status (0 for no answer or an unreadable body).
+ */
+export async function callServerFunctionKeepalive(
+	fn: string,
+	args: Record<string, any>,
+): Promise<Record<string, any>> {
+	const dot = fn.lastIndexOf('.');
+	const namespace = fn.slice(0, dot).trim();
+	const name = fn.slice(dot + 1).trim();
+	if (dot <= 0 || !name || !namespace)
+		throw new CredentialError(`"${fn}" is not a Namespace.name function.`, true, 400);
+	if (typeof fetch !== 'function') return callServerFunction(fn, args);
+	let response: Response;
+	try {
+		response = await fetch(
+			`api/core/function/execute/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
+			{
+				method: 'POST',
+				keepalive: true,
+				headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+				body: JSON.stringify(args ?? {}),
+			},
+		);
+	} catch {
+		throw new CredentialError('The server function could not be reached.', false);
+	}
+	const status = Number(response?.status) || 0;
+	if (!response?.ok)
+		throw new CredentialError(
+			`The server function failed${status ? ` (${status})` : ''}.`,
+			status >= 400 && status < 500 && status !== 408 && status !== 429,
+			status,
+		);
+	let data: any;
+	try {
+		data = await response.json();
+	} catch {
+		throw new CredentialError('The server function answered with no readable body.', false);
+	}
+	return functionOutput(data);
 }
 
 const text = (v: any) => (v === undefined || v === null || v === '' ? undefined : String(v));

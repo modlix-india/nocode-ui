@@ -1,5 +1,12 @@
 import { loadScript } from './loadScript';
-import { CallAdapter, CallCredentials, CallStateListener, CallStatus } from './types';
+import {
+	CallAdapter,
+	CallCredentials,
+	CallEndDetail,
+	CallStateListener,
+	CallStatus,
+	EndMark,
+} from './types';
 
 /**
  * TeleCMI through its PIOPIY WebRTC web SDK, `@telecmi/piopiyjs` (Apache-2.0). The unscoped
@@ -37,6 +44,17 @@ import { CallAdapter, CallCredentials, CallStateListener, CallStatus } from './t
  *
  * The agent's password is read from the credentials inside register and handed to the SDK's
  * login; it is never kept in a field of the adapter (LZT-2162).
+ *
+ * Who ended a call (LZT-3049): before every terminate() or reject() this adapter does, it notes
+ * who asked and why (the end mark), and the SDK's end that follows is reported with that mark.
+ * An SDK end with no mark is the far side's (`remote_bye` once the call was answered here, else
+ * `remote_cancel`), or `network` when the socket dropped, ICE failed or the media failed during
+ * the call. The SDK's `code` and `status` go with it. The SDK keeps its JsSIP session to itself
+ * (module scope in lib/userAgent.js and lib/session.js, 0.26.6), so the Reason header or Q.850
+ * cause of a far side BYE cannot be read: for a BYE the SDK says only 200 "call ended"; for a
+ * call refused or cancelled before it was answered it passes the SIP response's code and reason
+ * phrase (for example 486 Busy Here). An SDK end of its own (`hangup` with no mark: its JsSIP
+ * no answer timer) is `browser_auto` with the path `sdkLocal`.
  */
 export const TELECMI_SDK_URL =
 	'https://cdn.jsdelivr.net/npm/@telecmi/piopiyjs@0.26.6/dist/piopiy.min.js';
@@ -91,6 +109,8 @@ export interface TelecmiAdapterOptions {
  */
 let sdkUnload: ((this: any, ev: any) => any) | undefined;
 let unloadMoved = false;
+/** Run before the SDK's unload handler ends the calls: each adapter notes the end as its own. */
+const beforeSdkUnload = new Set<() => void>();
 
 function moveSdkUnloadToPagehide(before: any) {
 	if (typeof window === 'undefined') return;
@@ -101,6 +121,13 @@ function moveSdkUnloadToPagehide(before: any) {
 	if (unloadMoved) return;
 	unloadMoved = true;
 	window.addEventListener('pagehide', ev => {
+		beforeSdkUnload.forEach(f => {
+			try {
+				f();
+			} catch {
+				// Only a mark; the page is going away.
+			}
+		});
 		try {
 			sdkUnload?.call(window, ev);
 		} catch {
@@ -146,12 +173,47 @@ export function createTelecmiAdapter(options: TelecmiAdapterOptions = {}): CallA
 	let sendingDtmf = false;
 	/** `answer()` was called for the call now up, before the SDK confirms it (LZT-2165 8a). */
 	let answered = false;
+	/** LZT-3049: who this adapter ended the call now up for, set before terminate() or reject(). */
+	let endMark: EndMark | undefined;
+	/** How the last call ended, until the session reads it (takeEnd) or a new call starts. */
+	let lastEnd: CallEndDetail | undefined;
+	/** The call now up was answered (the SDK said `answered`). */
+	let wasConnected = false;
+	/** During the call now up: the socket dropped (until the next sign in), ICE or media failed. */
+	let netDown = false;
+	let iceDown = false;
+	let mediaDown = false;
+
+	const inCall = () => ACTIVE_STATUSES.includes(status);
 
 	const emit: CallStateListener = patch => {
+		// A new call starts with no end mark and no failure from the last one.
+		if (patch.status && ACTIVE_STATUSES.includes(patch.status) && !inCall()) {
+			endMark = undefined;
+			lastEnd = undefined;
+			wasConnected = false;
+			netDown = iceDown = mediaDown = false;
+		}
 		if (patch.status) status = patch.status;
 		if (patch.direction) direction = patch.direction;
 		listener(patch);
 	};
+
+	beforeSdkUnload.add(() => {
+		if (sdk && inCall() && !endMark) endMark = { by: 'browser_auto', path: 'unload' };
+	});
+
+	/** How the call now up ended, from the end mark, the failures seen and the SDK's end event. */
+	function endDetail(kind: string, d: any): CallEndDetail {
+		const code = Number(d?.code);
+		const sipCode = Number.isFinite(code) && code > 0 ? code : null;
+		const sipReason = text(d?.status) ?? text(d?.reason) ?? '';
+		if (endMark) return { by: endMark.by, path: endMark.path ?? '', sipCode, sipReason };
+		if (netDown || iceDown || mediaDown) return { by: 'network', path: '', sipCode, sipReason };
+		// The SDK's `hangup` is a local end (JsSIP originator local) this adapter did not ask for.
+		if (kind === 'hangup') return { by: 'browser_auto', path: 'sdkLocal', sipCode, sipReason };
+		return { by: wasConnected ? 'remote_bye' : 'remote_cancel', path: '', sipCode, sipReason };
+	}
 
 	const need = (): Piopiy => {
 		if (!sdk) throw new Error('TeleCMI is not connected.');
@@ -169,6 +231,8 @@ export function createTelecmiAdapter(options: TelecmiAdapterOptions = {}): CallA
 				pendingLogin.resolve();
 				pendingLogin = undefined;
 			}
+			// Signed in again: the socket is back.
+			netDown = false;
 			// A re-login after a dropped transport puts a call that is still up back as it was.
 			if (!ACTIVE_STATUSES.includes(status)) emit({ status: 'ready', error: undefined });
 		});
@@ -184,6 +248,7 @@ export function createTelecmiAdapter(options: TelecmiAdapterOptions = {}): CallA
 			} else emit({ status: 'error', error: message });
 		});
 		on('disconnected', () => {
+			if (inCall()) netDown = true;
 			// The SDK reconnects on its own; until then the agent cannot take calls.
 			if (!signingOut && status === 'ready') emit({ status: 'registering' });
 		});
@@ -230,19 +295,29 @@ export function createTelecmiAdapter(options: TelecmiAdapterOptions = {}): CallA
 			emit(patch);
 		});
 		on('answered', (d: any) => {
+			wasConnected = true;
 			const patch: any = { status: 'connected' };
 			if (d?.call_id) patch.callId = text(d.call_id);
 			emit(patch);
 		});
 		// One end per call, whichever of the SDK's end events comes first.
-		const ended = () => {
+		const ended = (kind: string) => (d: any) => {
 			answered = false;
-			if (ACTIVE_STATUSES.includes(status)) emit({ status: 'ended' });
+			if (!inCall()) return;
+			lastEnd = endDetail(kind, d);
+			endMark = undefined;
+			emit({ status: 'ended' });
 		};
-		on('ended', ended);
-		on('hangup', ended);
-		on('missedCall', ended);
+		on('ended', ended('ended'));
+		on('hangup', ended('hangup'));
+		on('missedCall', ended('missedCall'));
+		// ICE as the SDK reports it: `disconnected` (it restarts ICE after a grace) until `connected`.
+		on('RTC', (d: any) => {
+			if (d?.state === 'disconnected' && inCall()) iceDown = true;
+			else if (d?.state === 'connected') iceDown = false;
+		});
 		on('mediaFailed', (d: any) => {
+			if (inCall()) mediaDown = true;
 			emit({
 				error: `Microphone unavailable or not allowed${d?.status ? ': ' + d.status : ''}`,
 			});
@@ -364,6 +439,8 @@ export function createTelecmiAdapter(options: TelecmiAdapterOptions = {}): CallA
 
 		hangup() {
 			const p = need();
+			// Marked by the engine before (markEnd); a hangup with no mark is the agent's.
+			endMark = endMark ?? { by: 'agent_click' };
 			// An incoming call not answered is rejected; anything else (answered here, even if
 			// the SDK has not said so yet) is terminated.
 			if (status === 'ringing' && direction === 'inbound' && !answered) p.reject();
@@ -416,7 +493,10 @@ export function createTelecmiAdapter(options: TelecmiAdapterOptions = {}): CallA
 			signingOut = true;
 			answered = false;
 			try {
-				if (ACTIVE_STATUSES.includes(status)) p.terminate();
+				if (ACTIVE_STATUSES.includes(status)) {
+					endMark = endMark ?? { by: 'browser_auto', path: 'release' };
+					p.terminate();
+				}
 			} catch {
 				// No call to end.
 			}
@@ -429,6 +509,16 @@ export function createTelecmiAdapter(options: TelecmiAdapterOptions = {}): CallA
 				// Not signed in: the login listener signs it out if a sign in still lands.
 			}
 			return done;
+		},
+
+		markEnd(mark: EndMark) {
+			if (inCall()) endMark = mark;
+		},
+
+		takeEnd() {
+			const end = lastEnd;
+			lastEnd = undefined;
+			return end;
 		},
 
 		onStateChange(l: CallStateListener) {
