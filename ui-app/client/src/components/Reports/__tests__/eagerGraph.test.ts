@@ -58,7 +58,7 @@ describe('report entries load slim', () => {
 				`${name}Style.tsx`,
 			]
 				.map(f => path.join(name, f))
-				.concat('reportStyle.ts', 'reportLibraryCss.ts'),
+				.concat('reportStyle.ts', 'reportLibraryCss.ts', 'reportQueueCss.ts'),
 		);
 		const graph = reportsGraph(path.join(dir, `${name}.tsx`));
 		expect(graph.filter(f => !allowed.has(f))).toEqual([]);
@@ -72,11 +72,14 @@ describe('report entries load slim', () => {
 		expect(src).not.toMatch(/getComputedStyle|document\./);
 	});
 
-	it('reportLibraryCss.ts is CSS text only (ADZ-2656)', () => {
-		const file = path.join(ROOT, 'reportLibraryCss.ts');
-		expect(staticImports(file)).toEqual([]);
-		expect(fs.readFileSync(file, 'utf8')).not.toMatch(
-			/\buse(State|Effect|Ref|Memo)\b|document\./,
-		);
-	});
+	it.each(['reportLibraryCss.ts', 'reportQueueCss.ts'])(
+		'%s is CSS text only (ADZ-2656, ADZ-2716)',
+		name => {
+			const file = path.join(ROOT, name);
+			expect(staticImports(file)).toEqual([]);
+			expect(fs.readFileSync(file, 'utf8')).not.toMatch(
+				/\buse(State|Effect|Ref|Memo)\b|document\./,
+			);
+		},
+	);
 });
