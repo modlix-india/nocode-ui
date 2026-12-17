@@ -22,14 +22,18 @@ function run(args: Record<string, any>) {
 }
 
 const resetPaths = () =>
-	(setData as jest.Mock).mock.calls.map(c => c[0]).filter(p => p.startsWith('Store.') && p !== 'Store.auth');
+	(setData as jest.Mock).mock.calls
+		.map(c => c[0])
+		.filter(p => p.startsWith('Store.') && p !== 'Store.auth');
 
 beforeEach(() => {
 	jest.clearAllMocks();
 	jest.spyOn(console, 'error').mockImplementation(() => {});
 	(getDataFromPath as jest.Mock).mockReturnValue({ properties: {} });
 	(isSsoEnabled as jest.Mock).mockReturnValue(false);
-	(mockedAxios as unknown as jest.Mock).mockResolvedValue({ data: { accessToken: 'tok', accessTokenExpiryAt: 1 } });
+	(mockedAxios as unknown as jest.Mock).mockResolvedValue({
+		data: { accessToken: 'tok', accessTokenExpiryAt: 1 },
+	});
 });
 
 describe('UIEngine.Login store reset (QA-0507)', () => {
@@ -47,6 +51,20 @@ describe('UIEngine.Login store reset (QA-0507)', () => {
 		(beginSsoSeed as jest.Mock).mockReturnValue('https://authzump.test/seed');
 		await run({});
 		expect(resetPaths()).toEqual([]);
+	});
+
+	// PLAT-1779: the beacon's copy must last as long as the sign-in, or a Remember me sign-in
+	// leaves other apps nothing to sign in from after the client's token time.
+	it('asks for rememberMe on the token that seeds the beacon', async () => {
+		(isSsoEnabled as jest.Mock).mockReturnValue(true);
+		mockedAxios.post = jest.fn().mockResolvedValue({ data: { token: 'ott' } });
+		(beginSsoSeed as jest.Mock).mockReturnValue('https://authzump.test/seed');
+		await run({ rememberMe: true });
+		expect(mockedAxios.post).toHaveBeenCalledWith(
+			'api/security/makeOneTimeToken',
+			expect.objectContaining({ targetAppCode: 'authzump', rememberMe: true }),
+			expect.anything(),
+		);
 	});
 
 	it('resets the store when it stays on the page, so the page renders signed in', async () => {

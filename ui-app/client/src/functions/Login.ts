@@ -85,7 +85,12 @@ async function seedTarget(
 	try {
 		const response = await axios.post(
 			'api/security/makeOneTimeToken',
-			{ targetAppCode: 'authzump', targetClientCode: 'SYSTEM' },
+			// rememberMe: the copy on the beacon lasts as long as this sign-in. The security service
+			// grants it only when the token asking is a Remember me one, so a normal sign-in still
+			// seeds a normal-length copy. Without it a Remember me sign-in (a year) seeded a copy
+			// of the client's token time, and a day later no other app could sign in from it
+			// (PLAT-1779).
+			{ targetAppCode: 'authzump', targetClientCode: 'SYSTEM', rememberMe: true },
 			{ withCredentials: true, headers: { ...headers, Authorization: accessToken } },
 		);
 		const token = response?.data?.token;
