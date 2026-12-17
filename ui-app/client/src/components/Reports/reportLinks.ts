@@ -218,13 +218,16 @@ export function rowLinkOf(
 
 /**
  * Field -> value for every field the run narrows to exactly one value: EQ with one value, IN
- * with one value, and (function sources) a set parameter. Dashboard quick filters are already
- * in the effective spec, so they count too.
+ * with one value, and (function sources) a set parameter, a list parameter with one value
+ * included (a quick filter on a param whose catalog default is a list, LZT-3046). Dashboard
+ * quick filters are already in the effective spec, so they count too.
  */
 export function singleValues(spec: ReportSpec | undefined): Record<string, any> {
 	const out: Record<string, any> = {};
-	for (const [k, v] of Object.entries(spec?.params ?? {}))
-		if (!isEmpty(v) && typeof v !== 'object') out[k] = v;
+	for (const [k, v] of Object.entries(spec?.params ?? {})) {
+		const one = Array.isArray(v) && v.length === 1 ? v[0] : v;
+		if (!isEmpty(one) && typeof one !== 'object') out[k] = one;
+	}
 	const seen = new Map<string, number>();
 	for (const f of spec?.filters ?? []) seen.set(f.field, (seen.get(f.field) ?? 0) + 1);
 	for (const f of spec?.filters ?? ([] as ReportFilter[])) {
@@ -238,7 +241,9 @@ export function singleValues(spec: ReportSpec | undefined): Record<string, any> 
 
 /**
  * Field -> every value the run narrows the field to (EQ or IN, one or many), for `{filters.<field>}`.
- * Period filters and fields filtered twice are left out, like `singleValues`.
+ * Period filters and fields filtered twice are left out, like `singleValues`. A function source's
+ * list parameter (a quick filter on it, one or several picks, LZT-3046) counts too, unless a
+ * filter names the same field; an empty list leaves the placeholder empty, like no filter.
  */
 export function listValues(spec: ReportSpec | undefined): Record<string, any[]> {
 	const out: Record<string, any[]> = {};
@@ -250,6 +255,11 @@ export function listValues(spec: ReportSpec | undefined): Record<string, any[]> 
 			const vs = valuesOf(f).filter(v => !isEmpty(v) && typeof v !== 'object');
 			if (vs.length) out[f.field] = vs;
 		}
+	}
+	for (const [k, v] of Object.entries(spec?.params ?? {})) {
+		if (!Array.isArray(v) || seen.has(k)) continue;
+		const vs = v.filter(x => !isEmpty(x) && typeof x !== 'object');
+		if (vs.length) out[k] = vs;
 	}
 	return out;
 }
