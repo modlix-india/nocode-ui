@@ -19,10 +19,14 @@ jest.mock('../../../context/StoreContext', () => ({
 import {
 	carryValue,
 	conditionProblem,
+	inputToTime,
 	isNumberText,
 	listOf,
 	numberTyping,
 	operatorKind,
+	timeOf,
+	timeToInput,
+	timeToWords,
 	valueKindOf,
 } from '../conditionValues';
 import { ConditionBuilder } from '../FlowEditorPanel';
@@ -114,6 +118,88 @@ describe('rules', () => {
 	});
 });
 
+describe('times (LZT-3048)', () => {
+	// 9 Dec 2026, 5:40 PM where the test runs, and the epoch seconds a run hands over for it.
+	const at = new Date(2026, 11, 9, 17, 40);
+	const secs = Math.floor(at.getTime() / 1000);
+
+	it('reads seconds, milliseconds, number texts and ISO text as the same time', () => {
+		expect(timeOf(secs)).toBe(at.getTime());
+		expect(timeOf(String(secs))).toBe(at.getTime());
+		expect(timeOf(at.getTime())).toBe(at.getTime());
+		expect(timeOf(at.toISOString())).toBe(at.getTime());
+		expect(timeOf('2026-12-09')).toBe(Date.UTC(2026, 11, 9));
+		expect(timeOf('')).toBeUndefined();
+		expect(timeOf('{{trigger.at}}')).toBeUndefined();
+		expect(timeOf('someday')).toBeUndefined();
+	});
+
+	it('converts a date and time box both ways in epoch seconds', () => {
+		expect(timeToInput(secs, 'datetime')).toBe('2026-12-09T17:40');
+		expect(timeToInput(String(secs), 'datetime')).toBe('2026-12-09T17:40');
+		expect(inputToTime('2026-12-09T17:40', 'datetime')).toBe(secs);
+		expect(inputToTime(timeToInput(secs, 'datetime'), 'datetime')).toBe(secs);
+		expect(inputToTime('', 'datetime')).toBe('');
+		expect(timeToInput('', 'datetime')).toBe('');
+		// a year still being typed in the box ("0002") comes back as the box holds it
+		expect(timeToInput(inputToTime('0002-12-09T17:40', 'datetime'), 'datetime')).toBe(
+			'0002-12-09T17:40',
+		);
+		expect(timeToInput(inputToTime('0020-12-09', 'date'), 'date')).toBe('0020-12-09');
+	});
+
+	it('keeps a date as its midnight in UTC, as stored dates are', () => {
+		const midnight = Date.UTC(2026, 11, 9) / 1000;
+		expect(inputToTime('2026-12-09', 'date')).toBe(midnight);
+		expect(timeToInput(midnight, 'date')).toBe('2026-12-09');
+		expect(timeToInput('2026-12-09', 'date')).toBe('2026-12-09');
+	});
+
+	it('words a time', () => {
+		expect(timeToWords(secs, 'datetime')).toBe('9 Dec 2026, 5:40 PM');
+		expect(timeToWords(String(secs), 'datetime')).toBe('9 Dec 2026, 5:40 PM');
+		expect(timeToWords(Date.UTC(2026, 11, 9) / 1000, 'date')).toBe('9 Dec 2026');
+		expect(timeToWords('', 'datetime')).toBeUndefined();
+	});
+
+	it('checks a time condition as times, not as numbers or text', () => {
+		expect(conditionProblem('GREATER_THAN', String(secs), undefined, 'datetime')).toBe('');
+		expect(conditionProblem('GREATER_THAN', 'abc', undefined, 'datetime')).toMatch(/date and time/);
+		expect(conditionProblem('BETWEEN', secs, secs + 60, 'datetime')).toBe('');
+		expect(conditionProblem('BETWEEN', secs + 60, secs, 'datetime')).toMatch(/above/);
+		// an older "is between" saved as ISO text against seconds still orders as times
+		expect(conditionProblem('BETWEEN', at.toISOString(), secs + 60, 'datetime')).toBe('');
+		expect(conditionProblem('BETWEEN', secs, '', 'datetime')).toMatch(/both/);
+	});
+
+	it('keeps a time when the comparison changes to before or after', () => {
+		expect(carryValue('BETWEEN', 'GREATER_THAN', '2026-12-09T17:40', 'datetime')).toBe(
+			'2026-12-09T17:40',
+		);
+		expect(carryValue('EQUALS', 'GREATER_THAN', secs, 'datetime')).toBe(secs);
+	});
+
+	it('words a time condition with its date, never its seconds', () => {
+		const vars = [{ path: 'steps.look.readTime', label: 'Read at', type: 'DATETIME' }];
+		const w = (c: any) => conditionToWords({ operator: 'AND', conditions: [c] }, vars);
+		expect(w({ field: 'steps.look.readTime', operator: 'GREATER_THAN', value: String(secs) })).toBe(
+			'Read at is after 9 Dec 2026, 5:40 PM',
+		);
+		expect(w({ field: 'steps.look.readTime', operator: 'LESS_THAN_EQUAL', value: secs })).toBe(
+			'Read at is on or before 9 Dec 2026, 5:40 PM',
+		);
+		expect(w({ field: 'steps.look.readTime', operator: 'EQUALS', value: secs })).toBe(
+			'Read at is 9 Dec 2026, 5:40 PM',
+		);
+		expect(
+			w({ field: 'steps.look.readTime', operator: 'BETWEEN', value: secs, toValue: secs + 3600 }),
+		).toBe('Read at is between 9 Dec 2026, 5:40 PM and 9 Dec 2026, 6:40 PM');
+		expect(w({ field: 'steps.look.readTime', operator: 'GREATER_THAN', value: '{{trigger.at}}' })).toBe(
+			'Read at is after trigger.at',
+		);
+	});
+});
+
 describe('the condition row', () => {
 	let host: HTMLElement;
 	let root: Root;
@@ -134,6 +220,7 @@ describe('the condition row', () => {
 		{ path: 'trigger.amount', label: 'Amount', type: 'INTEGER' },
 		{ path: 'trigger.createdOn', label: 'Created', type: 'DATE' },
 		{ path: 'trigger.name', label: 'Name', type: 'STRING' },
+		{ path: 'steps.look.readTime', label: 'Read at', type: 'DATETIME' },
 	];
 	const render = (value: ConditionGroup, onChange: jest.Mock) =>
 		act(async () => {
@@ -235,6 +322,62 @@ describe('the condition row', () => {
 		expect(onChange.mock.calls.at(-1)![0].conditions[0]).toMatchObject({
 			operator: 'IN',
 			value: ['Won'],
+		});
+	});
+
+	describe('on a date and time field (LZT-3048)', () => {
+		const at = new Date(2026, 11, 9, 17, 40);
+		const secs = Math.floor(at.getTime() / 1000);
+		const field = 'steps.look.readTime';
+
+		it.each(['EQUALS', 'NOT_EQUALS', 'GREATER_THAN', 'GREATER_THAN_EQUAL', 'LESS_THAN', 'LESS_THAN_EQUAL'])(
+			'%s shows a date and time picker and keeps epoch seconds',
+			async op => {
+				const onChange = jest.fn();
+				await render(g({ field, operator: op, value: '' }), onChange);
+				const box = input('Condition 1: value');
+				expect(box.type).toBe('datetime-local');
+				await type(box, '2026-12-09T17:40');
+				expect(onChange.mock.calls.at(-1)![0].conditions[0].value).toBe(secs);
+			},
+		);
+
+		it('opens a saved number of seconds as its date, without changing it', async () => {
+			const onChange = jest.fn();
+			await render(g({ field, operator: 'GREATER_THAN', value: String(secs) }), onChange);
+			expect(input('Condition 1: value').value).toBe('2026-12-09T17:40');
+			expect(host.textContent).not.toContain('Enter a number');
+			expect(onChange).not.toHaveBeenCalled();
+		});
+
+		it('"is between" keeps both ends in epoch seconds, as the engine compares them', async () => {
+			const onChange = jest.fn();
+			await render(g({ field, operator: 'BETWEEN', value: '', toValue: '' }), onChange);
+			expect(input('Condition 1: from').type).toBe('datetime-local');
+			expect(input('Condition 1: up to').type).toBe('datetime-local');
+			await type(input('Condition 1: from'), '2026-12-09T17:40');
+			expect(onChange.mock.calls.at(-1)![0].conditions[0].value).toBe(secs);
+			await render(g({ field, operator: 'BETWEEN', value: secs, toValue: '' }), onChange);
+			await type(input('Condition 1: up to'), '2026-12-09T18:40');
+			expect(onChange.mock.calls.at(-1)![0].conditions[0]).toMatchObject({
+				value: secs,
+				toValue: secs + 3600,
+			});
+		});
+
+		it('reads the comparisons as before and after', async () => {
+			await render(g({ field, operator: 'GREATER_THAN', value: '' }), jest.fn());
+			const sel = host.querySelector('[aria-label="Condition 1: comparison"]') as HTMLSelectElement;
+			const words = Array.from(sel.options).map(o => o.textContent);
+			expect(words).toContain('is after');
+			expect(words).toContain('is before');
+			expect(words).not.toContain('is more than');
+		});
+
+		it('leaves a reference in a text box', async () => {
+			await render(g({ field, operator: 'GREATER_THAN', value: '{{trigger.at}}' }), jest.fn());
+			expect(input('Condition 1: value').type).toBe('text');
+			expect(input('Condition 1: value').value).toBe('{{trigger.at}}');
 		});
 	});
 

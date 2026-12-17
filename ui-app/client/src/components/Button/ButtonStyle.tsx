@@ -70,6 +70,12 @@ export default function ButtonStyle({
 			position: relative;
 		}
 
+		/* Icon only: no label follows the icon, so it takes no margin and sits in the
+		   centre. [class] lifts the rule above the theme's per design type margin. */
+		${PREFIX}._withLeftIcon._iconOnly[class][class] ._leftButtonIcon {
+			margin: 0;
+		}
+
 		${PREFIX}._decorative ._icon {
 			height: 100%;
 			position: absolute;

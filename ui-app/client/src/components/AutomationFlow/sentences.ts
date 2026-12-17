@@ -11,6 +11,7 @@ import {
 	Variable,
 } from './automationTypes';
 import { clockToWords, offsetToWords, parseOffset, periodToWords } from './period';
+import { isTimeKind, timeOperatorWords, timeToWords, valueKindOf } from './conditionValues';
 
 /**
  * One piece of a card's sentence: plain words, or a chosen value drawn as a
@@ -131,8 +132,7 @@ function outputVariable(
 
 /** Whether a variable holds a date, or a date and time: what a wait-until step may start from. */
 export function isTimeVariable(v: Variable): boolean {
-	const t = String(v.type ?? '').toUpperCase();
-	return ['DATE', 'LOCALDATE', 'DATETIME', 'TIMESTAMP', 'LOCALDATETIME', 'DATE_TIME'].includes(t);
+	return isTimeKind(valueKindOf(v.type));
 }
 
 /** Every variable anywhere in the document: what a chip may need a label for. */
@@ -276,9 +276,14 @@ export function isGroup(c: Condition | undefined): c is ConditionGroup {
 }
 
 function leafToWords(leaf: ConditionLeaf, vars: Variable[], optionLabel?: OptionLabeller): string {
-	const field = labelForPath(String(leaf.field ?? '').replace(/^\{\{\s*|\s*\}\}$/g, ''), vars);
+	const path = String(leaf.field ?? '').replace(/^\{\{\s*|\s*\}\}$/g, '');
+	const field = labelForPath(path, vars);
 	const op = String(leaf.operator ?? 'EQUALS').toUpperCase();
-	const val = (v: any) => valueToWords(v, vars, x => optionLabel?.(leaf.field, x)) || '…';
+	// LZT-3048: a time field's value reads as its date ("9 Dec 2026, 5:40 PM"), not its epoch seconds.
+	const kind = valueKindOf(vars.find(x => x.path === path.trim())?.type);
+	const val = (v: any) =>
+		(isTimeKind(kind) ? timeToWords(v, kind) : undefined) ??
+		(valueToWords(v, vars, x => optionLabel?.(leaf.field, x)) || '…');
 	let words: string;
 	switch (op) {
 		// A true/false field reads as the statement itself: "the message was read".
@@ -306,7 +311,7 @@ function leafToWords(leaf: ConditionLeaf, vars: Variable[], optionLabel?: Option
 			break;
 		}
 		default:
-			words = `${field} ${OPERATOR_WORDS[op] ?? op.toLowerCase()} ${val(leaf.value)}`;
+			words = `${field} ${timeOperatorWords(op, kind) ?? OPERATOR_WORDS[op] ?? op.toLowerCase()} ${val(leaf.value)}`;
 	}
 	return leaf.negate ? `not (${words})` : words;
 }
