@@ -70,6 +70,10 @@ export default function TextAreaStyle({
 			min-width: 20px;
 			resize: none;
 		}
+
+		${PREFIX}._resizeVertical textarea {
+			resize: vertical;
+		}
 	
 		${PREFIX}._isActive ._label,
 		${PREFIX} ._label._noFloat {
