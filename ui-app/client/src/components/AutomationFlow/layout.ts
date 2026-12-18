@@ -1,4 +1,11 @@
-import { AutomationDoc, AutomationNode, MISSED_BRANCH, Transition } from './automationTypes';
+import {
+	ANY_ROW_LABEL,
+	ASK_NEXT_BRANCH,
+	AutomationDoc,
+	AutomationNode,
+	MISSED_BRANCH,
+	Transition,
+} from './automationTypes';
 
 /**
  * The automation graph laid out as nested sequences of cards.
@@ -60,8 +67,11 @@ export interface GotoItem {
 
 export type FlowItem = CardItem | BranchItem | GotoItem;
 
-/** A node drawn with lanes: an IF, an AT THE SAME TIME, or a WAIT that skips when its time had passed. */
-export type BranchType = 'CHECK' | 'SPLIT' | 'WAIT';
+/**
+ * A node drawn with lanes: an IF, an AT THE SAME TIME, a WAIT that skips when its time had passed,
+ * or an ASK (LZT-3075), one lane per answer row.
+ */
+export type BranchType = 'CHECK' | 'SPLIT' | 'WAIT' | 'ASK';
 
 /** The label of a skipping wait's second way out (LZT-3031). */
 export const MISSED_LABEL = 'If the time had passed';
@@ -73,7 +83,7 @@ export function isSkippingWait(node: AutomationNode | undefined): boolean {
 
 /** Whether a node is drawn with lanes, and which kind. */
 export function branchTypeOf(node: AutomationNode | undefined): BranchType | undefined {
-	if (node?.type === 'CHECK' || node?.type === 'SPLIT') return node.type;
+	if (node?.type === 'CHECK' || node?.type === 'SPLIT' || node?.type === 'ASK') return node.type;
 	return isSkippingWait(node) ? 'WAIT' : undefined;
 }
 
@@ -117,13 +127,26 @@ function gapOf(t: Transition, i: number): Gap {
 const isYes = (b: string | undefined) => String(b ?? '').toLowerCase() === 'yes';
 const isMissed = (b: string | undefined) => String(b ?? '').toLowerCase() === MISSED_BRANCH;
 
-/** The lanes a CHECK, SPLIT or skipping WAIT opens: [label, branch, transition] per lane. */
+/** Where an ASK's rows that go on meet: the target of its `next` link (LZT-3075). */
+export function askNextOf(transitions: Transition[], key: string): string | undefined {
+	return transitions.find(t => t && t.from === key && t.branch === ASK_NEXT_BRANCH)?.to;
+}
+
+/** The lanes a CHECK, SPLIT, skipping WAIT or ASK opens: [label, branch, transition] per lane. */
 export function lanesOf(
 	type: BranchType,
 	key: string,
 	transitions: Transition[],
+	node?: AutomationNode,
 ): Array<{ label: string; branch?: string; t?: [Transition, number] }> {
 	const outs = outgoing(transitions, key);
+	if (type === 'ASK')
+		// One lane per row, in the message's order; the `next` link is not a lane.
+		return (node?.rows ?? []).map(r => ({
+			label: r.any ? ANY_ROW_LABEL : r.text,
+			branch: r.id,
+			t: outs.find(([t]) => t.branch === r.id),
+		}));
 	if (type === 'WAIT') {
 		// The normal way on is the unnamed branch; the second lane is the `missed` one.
 		const onTime = outs.find(([t]) => !isMissed(t.branch));
@@ -235,9 +258,18 @@ export function layoutAutomation(doc: AutomationDoc | undefined): FlowLayout {
 
 			const type = branchTypeOf(node);
 			if (type) {
-				const defs = lanesOf(type, cur, transitions);
+				const defs = lanesOf(type, cur, transitions, node);
 				const starts = defs.filter(d => d.t).map(d => d.t![0].to);
-				const merge = defs.every(d => d.t) ? findMerge(starts, closers) : undefined;
+				// An ASK's rows meet where its `next` link points, whether or not every row goes on.
+				const askNext = type === 'ASK' ? askNextOf(transitions, cur) : undefined;
+				const merge =
+					type === 'ASK'
+						? askNext && nodes[askNext]
+							? askNext
+							: undefined
+						: defs.every(d => d.t)
+							? findMerge(starts, closers)
+							: undefined;
 				const inner = new Set(closers);
 				if (merge) inner.add(merge);
 				const lanes: Lane[] = defs.map(d => {

@@ -7,7 +7,7 @@
  * blanks), so nothing here may assume a field is present.
  */
 
-export type NodeType = 'ACTION' | 'WAIT' | 'CHECK' | 'SPLIT' | 'JOIN' | 'END';
+export type NodeType = 'ACTION' | 'WAIT' | 'CHECK' | 'SPLIT' | 'JOIN' | 'END' | 'ASK';
 
 export interface ConditionLeaf {
 	field: string;
@@ -50,8 +50,57 @@ export interface AutomationNode {
 	ifPassed?: 'skip' | 'now';
 	// CHECK
 	condition?: ConditionGroup;
+	// ASK (LZT-3075): `action` and `params` as an ACTION's, then the reply it waits for.
+	/** What answers the question: the action's catalog `ask` block without `rows`/`rowsFrom`. */
+	reply?: AskReply;
+	/** One row per quick reply button of the message, in its order; a typed question has one `any` row. */
+	rows?: AskRow[];
+	/** LZT-3079: the stage the answer reaches; `id` never changes, a rename changes `name` on every question. */
+	stage?: AskStage;
 	[key: string]: any;
 }
+
+/** What answers an ASK: the event, and where in its data the question, row, label, text and time are. */
+export interface AskReply {
+	event?: string;
+	question?: string;
+	row?: string;
+	label?: string;
+	text?: string;
+	at?: string;
+	/** The action's output naming the question (the outbox row). */
+	asked?: string;
+	/** The event raised when the question is answered. */
+	answered?: string;
+}
+
+/** A catalog action's `ask` block (LZT-3075): the reply, and where the question's rows come from. */
+export interface CatalogAsk extends AskReply {
+	rows?: OptionsRef;
+	/** The param whose value the rows function is called with (`{<rowsFrom>: value}`). */
+	rowsFrom?: string;
+}
+
+export interface AskRow {
+	id: string;
+	/** The button's place in the message (0 based); absent on the typed row. */
+	index?: number;
+	text: string;
+	/** The typed question's one row, "Any answer". */
+	any?: boolean;
+}
+
+export interface AskStage {
+	id: string;
+	name: string;
+	counts?: boolean;
+}
+
+/** The ASK's link to what follows the question, where the rows that go on meet. */
+export const ASK_NEXT_BRANCH = 'next';
+/** The typed question's one row. */
+export const ANY_ROW = 'any';
+export const ANY_ROW_LABEL = 'Any answer';
 
 /**
  * A WAIT's `untilTime` (LZT-3031, engine-spec.md): `from` a date and time of the run
@@ -136,6 +185,12 @@ export interface CatalogParam {
 	variables?: boolean;
 	/** A trigger setting only (LZT-3074): the event's field the picked value must equal. */
 	match?: string;
+	/**
+	 * An OBJECT param whose keys come from this options function (LZT-3079): one box per key,
+	 * the function called with `{<keysFrom>: params[keysFrom]}`.
+	 */
+	keys?: OptionsRef;
+	keysFrom?: string;
 }
 
 export interface CatalogOutput {
@@ -159,6 +214,8 @@ export interface CatalogAction {
 	params?: Array<CatalogParam>;
 	outputs?: Array<CatalogOutput>;
 	idempotent?: boolean;
+	/** An action that asks a question (LZT-3075): the "Ask a question" step runs it. */
+	ask?: CatalogAsk;
 }
 
 export interface Catalog {
@@ -170,7 +227,15 @@ export interface Catalog {
 export type RunStatus = 'RUNNING' | 'WAITING' | 'DONE' | 'FAILED' | 'CANCELLED';
 
 export type RunLogStatus =
-	'STARTED' | 'DONE' | 'FAILED' | 'WAITING' | 'RETRY' | 'TIMED_OUT' | 'HAPPENED' | 'CANCELLED';
+	| 'STARTED'
+	| 'DONE'
+	| 'FAILED'
+	| 'WAITING'
+	| 'RETRY'
+	| 'TIMED_OUT'
+	| 'HAPPENED'
+	| 'CANCELLED'
+	| 'ANSWERED';
 
 export interface RunLogEntry {
 	node?: string;
@@ -179,6 +244,8 @@ export interface RunLogEntry {
 	until?: string | number;
 	branch?: string;
 	error?: string;
+	/** An ASK's answer (LZT-3075), on its ANSWERED line. */
+	answer?: string;
 }
 
 export interface AutomationRun {
@@ -188,7 +255,11 @@ export interface AutomationRun {
 	subject?: string;
 	waits?: Record<string, { kind?: string; until?: string | number }>;
 	log?: Array<RunLogEntry>;
-	context?: { trigger?: any; steps?: any };
+	context?: { trigger?: any; steps?: any; answers?: Record<string, any> };
+	/** The questions the run asked (LZT-3075), by step. */
+	asks?: Record<string, { question?: string; askedAt?: number; answer?: any }>;
+	/** Each stage's current name (LZT-3079), from the runs list. */
+	stageNames?: Record<string, string>;
 	test?: boolean;
 	draft?: boolean;
 	error?: string;
