@@ -1,6 +1,8 @@
 import React, { CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import {
 	ANY_ROW_LABEL,
+	DEFAULT_REMIND_AFTER,
+	OTHER_ROW_LABEL,
 	AskRow,
 	AutomationDoc,
 	AutomationNode,
@@ -759,6 +761,49 @@ export function keptTriggerParams(
 	return Object.keys(keep).length ? keep : undefined;
 }
 
+/**
+ * A trigger setting that picks one of the automation's own question stages (LZT-3082): only the
+ * counting ones for `stages: 'counting'`. A picked stage no longer there stays shown, so the
+ * check's error has something to point at.
+ */
+export function StageParam({
+	doc,
+	param,
+	onChange,
+}: {
+	doc: AutomationDoc;
+	param: CatalogParam;
+	onChange: (v: string | undefined) => void;
+}) {
+	const value = doc.trigger?.params?.[param.name] ?? '';
+	const stages = stagesOf(doc).filter(s => param.stages !== 'counting' || s.counts);
+	const gone = !!value && !stages.some(s => s.id === value);
+	return (
+		<Field
+			label={`${param.label}${param.required ? ' *' : ''}`}
+			hint={
+				!stages.length
+					? 'Add a question with a stage that counts as a qualification stage first.'
+					: undefined
+			}
+		>
+			<select
+				className="_afSelect"
+				value={value}
+				onChange={e => onChange(e.target.value || undefined)}
+			>
+				<option value="">Choose…</option>
+				{stages.map(s => (
+					<option key={s.id} value={s.id}>
+						{s.name}
+					</option>
+				))}
+				{gone && <option value={value}>(stage removed)</option>}
+			</select>
+		</Field>
+	);
+}
+
 function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 	const trig = findTrigger(catalog, doc.trigger?.key);
 	const vars = variablesFor(doc, catalog);
@@ -797,26 +842,45 @@ function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 				</select>
 			</Field>
 			{doc.trigger?.key &&
-				(trig?.params ?? []).map(p => (
-					<ParamInput
-						key={p.name}
-						param={{ ...p, variables: false }}
-						value={doc.trigger?.params?.[p.name]}
-						vars={[]}
-						appCode={appCode}
-						onChange={v => {
-							const d = cloneDoc(doc);
-							const params = { ...(d.trigger?.params ?? {}) };
-							if (v === undefined || v === '') delete params[p.name];
-							else params[p.name] = v;
-							const t = { ...(d.trigger ?? { key: '' }) };
-							if (Object.keys(params).length) t.params = params;
-							else delete t.params;
-							d.trigger = t;
-							onChange(d);
-						}}
-					/>
-				))}
+				(trig?.params ?? []).map(p =>
+					p.stages ? (
+						<StageParam
+							key={p.name}
+							doc={doc}
+							param={p}
+							onChange={v => {
+								const d = cloneDoc(doc);
+								const params = { ...(d.trigger?.params ?? {}) };
+								if (!v) delete params[p.name];
+								else params[p.name] = v;
+								const t = { ...(d.trigger ?? { key: '' }) };
+								if (Object.keys(params).length) t.params = params;
+								else delete t.params;
+								d.trigger = t;
+								onChange(d);
+							}}
+						/>
+					) : (
+						<ParamInput
+							key={p.name}
+							param={{ ...p, variables: false }}
+							value={doc.trigger?.params?.[p.name]}
+							vars={[]}
+							appCode={appCode}
+							onChange={v => {
+								const d = cloneDoc(doc);
+								const params = { ...(d.trigger?.params ?? {}) };
+								if (v === undefined || v === '') delete params[p.name];
+								else params[p.name] = v;
+								const t = { ...(d.trigger ?? { key: '' }) };
+								if (Object.keys(params).length) t.params = params;
+								else delete t.params;
+								d.trigger = t;
+								onChange(d);
+							}}
+						/>
+					),
+				)}
 			{doc.trigger?.key && (
 				<div className="_afField">
 					<span className="_afFieldLabel">Only when</span>
@@ -831,10 +895,31 @@ function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 								key: d.trigger?.key ?? '',
 								...(filter ? { filter } : {}),
 								...(d.trigger?.params ? { params: d.trigger.params } : {}),
+								...(d.trigger?.finishAfter
+									? { finishAfter: d.trigger.finishAfter }
+									: {}),
 							};
 							onChange(d);
 						}}
 					/>
+				</div>
+			)}
+			{doc.trigger?.key && trig?.finishAfter && (
+				<div className="_afField">
+					<span className="_afFieldLabel">Finish after</span>
+					<PeriodInput
+						label="Finish after"
+						value={doc.trigger?.finishAfter || trig.finishAfter}
+						onChange={p => {
+							const d = cloneDoc(doc);
+							d.trigger = { ...(d.trigger ?? { key: '' }), finishAfter: p };
+							onChange(d);
+						}}
+					/>
+					<span className="_afHint">
+						without an answer. Counted from the last question or the lead's last
+						message, whichever is later; then the chat finishes as No answer.
+					</span>
 				</div>
 			)}
 			{doc.trigger?.key && (
@@ -1204,7 +1289,10 @@ function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 		appCode,
 		hasMessage ? { [msgParam]: message } : undefined,
 	);
-	const fresh = loaded ? rowsFromOptions(base) : undefined;
+	const fresh = loaded ? rowsFromOptions(base, !!act?.ask?.other) : undefined;
+	// LZT-3078: "No answer after", when the question has a reminder.
+	const remind = node.reply?.remind ?? act?.ask?.remind;
+	const remindDefault = node.reply?.remindAfter ?? act?.ask?.remindAfter ?? DEFAULT_REMIND_AFTER;
 	// Rows follow the message: at once when the question has none or the message was changed here;
 	// otherwise (the message's buttons changed since) only when asked, so a failed read never drops lanes.
 	const shownMessage = useRef(message);
@@ -1257,7 +1345,7 @@ function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 					<span className="_afHint">Reading the message's buttons…</span>
 				)}
 				{(node.rows ?? []).map(r => {
-					const label = r.any ? ANY_ROW_LABEL : r.text;
+					const label = r.any ? ANY_ROW_LABEL : r.other ? OTHER_ROW_LABEL : r.text;
 					return (
 						<div
 							key={r.id}
@@ -1300,9 +1388,26 @@ function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 					<span className="_afHint">
 						The answers come from the message's quick reply buttons. Steps added under
 						an answer run when the lead gives it.
+						{(node.rows ?? []).some(r => r.other) &&
+							' Other answer takes a real answer that fits no button, as typed.'}
 					</span>
 				)}
 			</div>
+			{remind && (
+				<div className="_afField">
+					<span className="_afFieldLabel">No answer after</span>
+					<PeriodInput
+						label="No answer after"
+						value={node.remindAfter || remindDefault}
+						onChange={p => onChange(updateNode(doc, nodeKey, { remindAfter: p }))}
+					/>
+					<span className="_afHint">
+						Counted from the question or the lead's last message, whichever is later.
+						The deal owner then gets a task to call; the question stays open and the
+						lead gets no message.
+					</span>
+				</div>
+			)}
 			<Field
 				label="Stage *"
 				hint={
