@@ -1,5 +1,7 @@
 import React, { CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import {
+	ANY_ROW_LABEL,
+	AskRow,
 	AutomationDoc,
 	AutomationNode,
 	Catalog,
@@ -11,7 +13,18 @@ import {
 	TRIGGER_KEY,
 	Variable,
 } from './automationTypes';
-import { cloneDoc, setIfPassed, updateNode } from './editOps';
+import {
+	cloneDoc,
+	newStageId,
+	renameStage,
+	rowEnd,
+	rowsFromOptions,
+	setAskRows,
+	setIfPassed,
+	setRowEnd,
+	stagesOf,
+	updateNode,
+} from './editOps';
 import {
 	DEFAULT_QUIET,
 	fromPeriod,
@@ -29,6 +42,7 @@ import {
 	findTrigger,
 	isGroup,
 	isTimeVariable,
+	askMessageParam,
 	nodeTitle,
 	OPERATORS,
 	operatorNeedsValue,
@@ -826,6 +840,7 @@ function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 			{doc.trigger?.key && (
 				<StopWhen doc={doc} catalog={catalog} appCode={appCode} onChange={onChange} />
 			)}
+			<StagesList doc={doc} onChange={onChange} />
 		</>
 	);
 }
@@ -926,20 +941,91 @@ function StopWhen({
 	);
 }
 
-function ParamInput({
+/**
+ * An OBJECT param whose keys come from an options function (LZT-3079): one box per key (a WhatsApp
+ * template's variables), each offering the run's values, the answers among them.
+ */
+function KeysInput({
 	param,
 	value,
 	vars,
 	appCode,
+	from,
 	onChange,
 }: {
 	param: CatalogParam;
 	value: any;
 	vars: Variable[];
 	appCode?: string;
+	from: any;
 	onChange: (v: any) => void;
 }) {
+	const has = from !== undefined && from !== null && from !== '';
+	const { opts, loaded } = useOptionsState(
+		has ? param.keys : undefined,
+		appCode,
+		has ? { [param.keysFrom!]: from } : undefined,
+	);
+	const obj: Record<string, any> =
+		value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 	const label = `${param.label}${param.required ? ' *' : ''}`;
+	return (
+		<div className="_afField" role="group" aria-label={param.label}>
+			<span className="_afFieldLabel">{label}</span>
+			{!has && <span className="_afHint">Choose the message first.</span>}
+			{has && loaded && !opts.length && (
+				<span className="_afHint">This message has no values to fill in.</span>
+			)}
+			{opts.map(o => {
+				const k = String(o.value);
+				return (
+					<Field key={k} label={o.label}>
+						<VariableInput
+							label={o.label}
+							value={obj[k]}
+							vars={param.variables === false ? [] : vars}
+							onChange={v => {
+								const next = { ...obj };
+								if (v === '') delete next[k];
+								else next[k] = v;
+								onChange(Object.keys(next).length ? next : undefined);
+							}}
+						/>
+					</Field>
+				);
+			})}
+		</div>
+	);
+}
+
+function ParamInput({
+	param,
+	value,
+	vars,
+	appCode,
+	onChange,
+	params,
+}: {
+	param: CatalogParam;
+	value: any;
+	vars: Variable[];
+	appCode?: string;
+	onChange: (v: any) => void;
+	/** The step's other params, for a param whose keys come from one of them. */
+	params?: Record<string, any>;
+}) {
+	const label = `${param.label}${param.required ? ' *' : ''}`;
+	if (param.keys && param.keysFrom)
+		return (
+			<KeysInput
+				param={param}
+				value={value}
+				vars={vars}
+				appCode={appCode}
+				from={params?.[param.keysFrom]}
+				onChange={onChange}
+			/>
+		);
 	if (param.options)
 		return (
 			<Field label={label}>
@@ -1069,6 +1155,7 @@ function ActionPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 					key={p.name}
 					param={p}
 					value={node.params?.[p.name]}
+					params={node.params}
 					vars={vars}
 					appCode={appCode}
 					onChange={v => {
@@ -1092,6 +1179,286 @@ function ActionPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 				</Field>
 			)}
 		</>
+	);
+}
+
+/** Whether two row lists say the same (ids and words, in order). */
+function sameRows(a: AskRow[] | undefined, b: AskRow[]): boolean {
+	const x = a ?? [];
+	return x.length === b.length && x.every((r, i) => r.id === b[i].id && r.text === b[i].text);
+}
+
+/**
+ * "Ask a question" (LZT-3075, LZT-3079): the message it sends, the answers its buttons give (read only,
+ * from the message), how each answer ends, and the stage the answer reaches.
+ */
+function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
+	const node = doc.nodes![nodeKey];
+	const act = findAction(catalog, node.action);
+	const vars = variablesFor(doc, catalog, nodeKey);
+	const msgParam = askMessageParam(act);
+	const message = node.params?.[msgParam];
+	const hasMessage = message !== undefined && message !== null && message !== '';
+	const { base, loaded } = useOptionsState(
+		hasMessage ? act?.ask?.rows : undefined,
+		appCode,
+		hasMessage ? { [msgParam]: message } : undefined,
+	);
+	const fresh = loaded ? rowsFromOptions(base) : undefined;
+	// Rows follow the message: at once when the question has none or the message was changed here;
+	// otherwise (the message's buttons changed since) only when asked, so a failed read never drops lanes.
+	const shownMessage = useRef(message);
+	const changedHere = shownMessage.current !== message;
+	const differs = !!fresh && !sameRows(node.rows, fresh);
+	useEffect(() => {
+		if (!fresh) return;
+		if (!differs) {
+			shownMessage.current = message;
+			return;
+		}
+		if (!(node.rows ?? []).length || changedHere) {
+			shownMessage.current = message;
+			onChange(setAskRows(doc, nodeKey, fresh));
+		}
+	}, [differs, changedHere, loaded]);
+
+	const setParam = (name: string, v: any) => {
+		const params = { ...(node.params ?? {}) };
+		if (v === undefined || v === '') delete params[name];
+		else params[name] = v;
+		onChange(updateNode(doc, nodeKey, { params }));
+	};
+	const stage = node.stage ?? { id: '', name: '', counts: true };
+	const stages = stagesOf(doc);
+	const own = stages.find(x => x.id === stage.id);
+	const setStage = (next: AutomationNode['stage']) =>
+		onChange(updateNode(doc, nodeKey, { stage: next }));
+	const msg = act?.params?.find(p => p.name === msgParam);
+	return (
+		<>
+			{!act && (
+				<span className="_afHint">
+					This app does not offer a step that asks a question.
+				</span>
+			)}
+			{msg && (
+				<ParamInput
+					param={{ ...msg, variables: false }}
+					value={message}
+					vars={[]}
+					appCode={appCode}
+					onChange={v => setParam(msgParam, v)}
+				/>
+			)}
+			<div className="_afField" role="group" aria-label="Answers">
+				<span className="_afFieldLabel">Answers</span>
+				{!hasMessage && <span className="_afHint">Choose the message first.</span>}
+				{hasMessage && !(node.rows ?? []).length && (
+					<span className="_afHint">Reading the message's buttons…</span>
+				)}
+				{(node.rows ?? []).map(r => {
+					const label = r.any ? ANY_ROW_LABEL : r.text;
+					return (
+						<div
+							key={r.id}
+							className="_afAskRow"
+							role="group"
+							aria-label={`Answer: ${label}`}
+						>
+							<span className="_afAskRowText">{label}</span>
+							<select
+								className="_afSelect"
+								aria-label={`${label}: then`}
+								value={rowEnd(doc, nodeKey, r.id)}
+								onChange={e =>
+									onChange(
+										setRowEnd(
+											doc,
+											nodeKey,
+											r.id,
+											e.target.value as 'next' | 'finish',
+										),
+									)
+								}
+							>
+								<option value="next">Go on to the next step</option>
+								<option value="finish">Finish here</option>
+							</select>
+						</div>
+					);
+				})}
+				{differs && !!(node.rows ?? []).length && !changedHere && (
+					<button
+						type="button"
+						className="_afLinkButton"
+						onClick={() => fresh && onChange(setAskRows(doc, nodeKey, fresh))}
+					>
+						The message's buttons changed: update the answers
+					</button>
+				)}
+				{hasMessage && (
+					<span className="_afHint">
+						The answers come from the message's quick reply buttons. Steps added under
+						an answer run when the lead gives it.
+					</span>
+				)}
+			</div>
+			<Field
+				label="Stage *"
+				hint={
+					own && own.uses > 1
+						? `Used by ${own.uses} questions; a new name renames it on all of them.`
+						: undefined
+				}
+			>
+				<select
+					className="_afSelect"
+					value={own ? stage.id : ''}
+					onChange={e => {
+						const picked = stages.find(x => x.id === e.target.value);
+						if (picked)
+							setStage({ id: picked.id, name: picked.name, counts: picked.counts });
+						else setStage({ id: newStageId(doc), name: '', counts: true });
+					}}
+				>
+					<option value="">A new stage</option>
+					{stages.map(x => (
+						<option key={x.id} value={x.id}>
+							{x.name}
+						</option>
+					))}
+				</select>
+			</Field>
+			<Field label="Stage name *">
+				<input
+					className="_afInput"
+					value={stage.name ?? ''}
+					placeholder="For example Budget"
+					onChange={e => {
+						const name = e.target.value;
+						const id = stage.id || newStageId(doc);
+						// A stage several questions use is renamed on all of them.
+						if (own && own.uses > 1) onChange(renameStage(doc, id, name));
+						else setStage({ ...stage, id, name });
+					}}
+				/>
+			</Field>
+			<div className="_afField">
+				<label className="_afRadio">
+					<input
+						type="checkbox"
+						checked={stage.counts !== false}
+						onChange={e => {
+							const counts = e.target.checked;
+							const d = cloneDoc(doc);
+							for (const [k, n] of Object.entries(d.nodes!))
+								if (
+									k === nodeKey ||
+									(stage.id && n?.type === 'ASK' && n.stage?.id === stage.id)
+								)
+									d.nodes![k] = {
+										...n,
+										stage: { ...(n.stage ?? stage), counts },
+									};
+							onChange(d);
+						}}
+					/>
+					Count as a qualification stage
+				</label>
+			</div>
+			{(act?.params ?? [])
+				.filter(p => p.name !== msgParam)
+				.map(p => (
+					<ParamInput
+						key={p.name}
+						param={p}
+						value={node.params?.[p.name]}
+						params={node.params}
+						vars={vars}
+						appCode={appCode}
+						onChange={v => setParam(p.name, v)}
+					/>
+				))}
+			{node.action && (
+				<Field label="If it fails">
+					<select
+						className="_afSelect"
+						value={node.onFail ?? 'STOP'}
+						onChange={e =>
+							onChange(
+								updateNode(doc, nodeKey, {
+									onFail: e.target.value as 'STOP' | 'CONTINUE',
+								}),
+							)
+						}
+					>
+						<option value="STOP">Stop the automation</option>
+						<option value="CONTINUE">Carry on with the next step</option>
+					</select>
+				</Field>
+			)}
+		</>
+	);
+}
+
+/** The stages of the automation's questions (LZT-3079), each with how many ask it and Rename. */
+function StagesList({ doc, onChange }: Pick<PanelProps, 'doc' | 'onChange'>) {
+	const stages = stagesOf(doc);
+	const [editing, setEditing] = useState<{ id: string; name: string } | undefined>();
+	if (!stages.length) return null;
+	return (
+		<div className="_afField" role="group" aria-label="Stages">
+			<span className="_afFieldLabel">Stages</span>
+			{stages.map(x =>
+				editing?.id === x.id ? (
+					<div key={x.id} className="_afAskRow">
+						<input
+							className="_afInput"
+							aria-label={`New name for ${x.name}`}
+							value={editing.name}
+							onChange={e => setEditing({ id: x.id, name: e.target.value })}
+						/>
+						<button
+							type="button"
+							className="_afLinkButton"
+							disabled={!editing.name.trim()}
+							onClick={() => {
+								onChange(renameStage(doc, x.id, editing.name.trim()));
+								setEditing(undefined);
+							}}
+						>
+							Save
+						</button>
+						<button
+							type="button"
+							className="_afLinkButton"
+							onClick={() => setEditing(undefined)}
+						>
+							Cancel
+						</button>
+					</div>
+				) : (
+					<div key={x.id} className="_afAskRow">
+						<span className="_afAskRowText">
+							{x.name}
+							<span className="_afHint">
+								{' '}
+								{x.uses === 1 ? '1 question' : `${x.uses} questions`}
+								{x.counts ? '' : ', not counted'}
+							</span>
+						</span>
+						<button
+							type="button"
+							className="_afLinkButton"
+							aria-label={`Rename ${x.name}`}
+							onClick={() => setEditing({ id: x.id, name: x.name })}
+						>
+							Rename
+						</button>
+					</div>
+				),
+			)}
+		</div>
 	);
 }
 
@@ -1496,6 +1863,7 @@ export function FlowEditorPanel(props: Readonly<PanelProps>) {
 	else if (node!.type === 'ACTION') body = <ActionPanel {...props} />;
 	else if (node!.type === 'WAIT') body = <WaitPanel {...props} />;
 	else if (node!.type === 'CHECK') body = <CheckPanel {...props} />;
+	else if (node!.type === 'ASK') body = <AskPanel {...props} />;
 	return (
 		<aside className="_afPanel" style={style} aria-label={`Edit: ${title}`}>
 			{slot}

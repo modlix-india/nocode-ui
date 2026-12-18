@@ -15,6 +15,7 @@ export type CardRunState =
 	| 'failed'
 	| 'timedOut'
 	| 'heard'
+	| 'answered'
 	| 'cancelled'
 	| 'skipped'
 	| 'notYet';
@@ -25,6 +26,8 @@ export interface CardRun {
 	until?: string | number;
 	error?: string;
 	branch?: string;
+	/** An ASK's answer (LZT-3075). */
+	answer?: string;
 }
 
 const FINISHED = new Set(['DONE', 'FAILED', 'CANCELLED']);
@@ -41,6 +44,8 @@ function stateOf(e: RunLogEntry): CardRunState {
 			return 'timedOut';
 		case 'HAPPENED':
 			return 'heard';
+		case 'ANSWERED':
+			return 'answered';
 		case 'CANCELLED':
 			return 'cancelled';
 		default:
@@ -52,6 +57,8 @@ export interface RunView {
 	byNode: Record<string, CardRun>;
 	/** The lane taken at each IF (its `branch`), from the log. */
 	branches: Record<string, string>;
+	/** What each ASK asked (LZT-3075): its step's `question` output. */
+	questions: Record<string, string>;
 	/** When the run began: the first log time. */
 	startedAt?: string | number;
 	finished: boolean;
@@ -68,6 +75,7 @@ export function runView(run: AutomationRun | undefined): RunView | undefined {
 		const cur: CardRun = { state: stateOf(e), at: e.at ?? prev?.at };
 		if (e.until !== undefined) cur.until = e.until;
 		if (e.error) cur.error = e.error;
+		if (e.answer !== undefined && e.answer !== null) cur.answer = String(e.answer);
 		if (e.branch) {
 			cur.branch = e.branch;
 			branches[e.node] = e.branch;
@@ -80,9 +88,14 @@ export function runView(run: AutomationRun | undefined): RunView | undefined {
 			c.until = w.until;
 		if (!c) byNode[node] = { state: 'waiting', until: w?.until };
 	}
+	const questions: Record<string, string> = {};
+	for (const [k, o] of Object.entries(run.context?.steps ?? {}))
+		if (typeof (o as any)?.question === 'string' && (o as any).question.trim())
+			questions[k] = (o as any).question;
 	return {
 		byNode,
 		branches,
+		questions,
 		startedAt: log[0]?.at,
 		finished: FINISHED.has(String(run.status ?? '').toUpperCase()),
 	};
@@ -116,15 +129,18 @@ export function shortTime(v: string | number | undefined): string {
 	return `${d.getDate()} ${months[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** The words a card shows for its run state. */
-export function runWords(c: CardRun | undefined): string {
+/** The words a card shows for its run state; `ask` for a question step (LZT-3075). */
+export function runWords(c: CardRun | undefined, ask?: boolean): string {
 	if (!c) return '';
 	switch (c.state) {
+		case 'answered':
+			return `Answered: ${c.answer ?? ''}${c.at ? `, ${shortTime(c.at)}` : ''}`;
 		case 'done':
 			return c.at ? `Done ${shortTime(c.at)}` : 'Done';
 		case 'running':
 			return 'Running';
 		case 'waiting':
+			if (ask) return 'Waiting for an answer';
 			return c.until ? `Waiting until ${shortTime(c.until)}` : 'Waiting';
 		case 'failed':
 			return c.error ? `Failed: ${c.error}` : 'Failed';

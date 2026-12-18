@@ -1,4 +1,5 @@
 import {
+	AskReply,
 	AutomationDoc,
 	AutomationNode,
 	Catalog,
@@ -39,6 +40,26 @@ export function findAction(catalog: Catalog | undefined, key: string | undefined
 	return catalog?.actions?.find(a => a.key === key);
 }
 
+/** The action the "Ask a question" step runs (LZT-3075): the first one whose catalog entry has an `ask` block. */
+export function askActionOf(catalog: Catalog | undefined): CatalogAction | undefined {
+	return catalog?.actions?.find(a => !!a.ask && a.offered !== false);
+}
+
+/** What an ASK node keeps of the action's `ask` block: everything but where its rows come from. */
+export function replyOf(action: CatalogAction | undefined): AskReply | undefined {
+	if (!action?.ask) return undefined;
+	const { rows, rowsFrom, ...reply } = action.ask;
+	return reply;
+}
+
+/** The param an ASK's message is chosen in (its rows come from it). */
+export function askMessageParam(action: CatalogAction | undefined): string {
+	return action?.ask?.rowsFrom ?? 'messageTemplateId';
+}
+
+/** The default words of the "Ask a question" step. */
+export const ASK_TITLE = 'Ask a question on WhatsApp';
+
 /** "send WhatsApp template" -> "Send WhatsApp template". */
 export function capitalise(s: string): string {
 	return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -78,6 +99,7 @@ export function nodeTitle(doc: AutomationDoc, catalog: Catalog | undefined, key:
 	}
 	if (node.type === 'WAIT') return node.untilTime ? 'Wait until a date and time' : 'Wait';
 	if (node.type === 'CHECK') return 'Check';
+	if (node.type === 'ASK') return findAction(catalog, node.action)?.title ?? ASK_TITLE;
 	if (node.type === 'SPLIT') return 'At the same time';
 	if (node.type === 'END') return 'End';
 	return key;
@@ -106,10 +128,43 @@ export function variablesFor(
 	if (!nodeKey || nodeKey === TRIGGER_KEY) return out;
 	const before = ancestorsOf(doc, nodeKey);
 	for (const [key, node] of Object.entries(doc.nodes ?? {})) {
-		if (node?.type !== 'ACTION' || !before.has(key)) continue;
-		const act = findAction(catalog, node.action);
-		const stepTitle = node.title ?? act?.title ?? key;
-		for (const o of act?.outputs ?? []) out.push(outputVariable(key, o, stepTitle));
+		if (!before.has(key)) continue;
+		if (node?.type === 'ACTION') {
+			const act = findAction(catalog, node.action);
+			const stepTitle = node.title ?? act?.title ?? key;
+			for (const o of act?.outputs ?? []) out.push(outputVariable(key, o, stepTitle));
+		} else if (node?.type === 'ASK') out.push(...askOutputs(doc, catalog, key));
+	}
+	return [...out, ...answerVariables(doc, before)];
+}
+
+/** An ASK's outputs: its action's, and the answer the engine adds (LZT-3075). */
+function askOutputs(doc: AutomationDoc, catalog: Catalog | undefined, key: string): Variable[] {
+	const node = doc.nodes?.[key];
+	const act = findAction(catalog, node?.action);
+	const stepTitle = node?.title ?? act?.title ?? ASK_TITLE;
+	const outs = [...(act?.outputs ?? [])];
+	if (!outs.some(o => o.name === 'answer'))
+		outs.push({ name: 'answer', label: 'Answer', type: 'STRING' });
+	return outs.map(o => outputVariable(key, o, stepTitle));
+}
+
+/**
+ * Each stage's answer, by its stage (LZT-3079): `answers.<stageId>`, "Answer: Budget". Only the
+ * stages of questions in `among` (the steps before), or of every question when `among` is not given.
+ */
+export function answerVariables(doc: AutomationDoc, among?: Set<string>): Variable[] {
+	const out: Variable[] = [];
+	for (const [key, node] of Object.entries(doc.nodes ?? {})) {
+		if (node?.type !== 'ASK' || (among && !among.has(key))) continue;
+		const s = node.stage;
+		if (!s?.id || !s.name?.trim() || out.some(v => v.path === `answers.${s.id}`)) continue;
+		out.push({
+			path: `answers.${s.id}`,
+			label: `Answer: ${s.name.trim()}`,
+			group: 'Answers',
+			type: 'STRING',
+		});
 	}
 	return out;
 }
@@ -139,11 +194,16 @@ export function isTimeVariable(v: Variable): boolean {
 export function allVariables(doc: AutomationDoc, catalog: Catalog | undefined): Variable[] {
 	const out = variablesFor(doc, catalog);
 	for (const [key, node] of Object.entries(doc.nodes ?? {})) {
+		if (node?.type === 'ASK') {
+			out.push(...askOutputs(doc, catalog, key));
+			continue;
+		}
 		if (node?.type !== 'ACTION') continue;
 		const act = findAction(catalog, node.action);
 		const stepTitle = node.title ?? act?.title ?? key;
 		for (const o of act?.outputs ?? []) out.push(outputVariable(key, o, stepTitle));
 	}
+	out.push(...answerVariables(doc));
 	// Inside a wait-for-event filter the event's own fields are `event.<name>`.
 	for (const node of Object.values(doc.nodes ?? {})) {
 		const ev = node?.type === 'WAIT' ? findTrigger(catalog, node.untilEvent?.key) : undefined;
@@ -342,7 +402,7 @@ export function conditionToWords(
 // ───────────────────────────── cards ─────────────────────────────
 
 export interface CardText {
-	/** The word on the card's left: WHEN, DO, WAIT, IF, AT THE SAME TIME, END. */
+	/** The word on the card's left: WHEN, DO, ASK, WAIT, IF, AT THE SAME TIME, END. */
 	verb: string;
 	segments: Segment[];
 	/** A second line, e.g. the trigger filter ("where Stage is Won"). */
@@ -486,6 +546,24 @@ export function nodeCard(
 				node.title,
 			);
 		}
+		case 'ASK': {
+			// "ASK Budget question", Stage: Budget (LZT-3075, LZT-3079).
+			const act = findAction(catalog, node.action);
+			const param = askMessageParam(act);
+			const msg = node.params?.[param];
+			const words = valueToWords(msg, vars, v => optionLabel?.(param, v));
+			const stage = node.stage?.name?.trim();
+			return withTitle(
+				{
+					verb: 'ASK',
+					segments: words
+						? [{ text: words, chip: true }]
+						: [{ text: 'choose the message', chip: true, empty: true }],
+					detail: stage ? `Stage: ${stage}` : 'Stage: not named yet',
+				},
+				node.title,
+			);
+		}
 		case 'SPLIT':
 			return { verb: 'AT THE SAME TIME', segments: node.title ? [{ text: node.title }] : [] };
 		case 'END':
@@ -599,6 +677,7 @@ export function cardPlainText(card: CardText): string {
 	if (card.verb === 'DO') return capitalise(body);
 	if (card.verb === 'WAIT') return `Wait ${body}`;
 	if (card.verb === 'IF') return `If ${body}`;
+	if (card.verb === 'ASK') return `Ask ${body}`;
 	if (card.verb === 'WHEN') return `When ${body}`;
 	if (card.verb === 'AT THE SAME TIME')
 		return body ? `At the same time: ${body}` : 'At the same time';
