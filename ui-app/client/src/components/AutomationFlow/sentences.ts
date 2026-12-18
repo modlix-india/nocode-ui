@@ -447,6 +447,14 @@ export function pinnedTriggerValues(filter: Condition | undefined): Record<strin
 	return out;
 }
 
+/** The name of one of the automation's question stages (LZT-3082); a removed one says so. */
+export function stageName(doc: AutomationDoc, id: any): string {
+	if (id === undefined || id === null || id === '') return '';
+	for (const n of Object.values(doc.nodes ?? {}))
+		if (n?.type === 'ASK' && n.stage?.id === id && n.stage?.name?.trim()) return n.stage.name;
+	return 'a stage no longer here';
+}
+
 export function triggerCard(
 	doc: AutomationDoc,
 	catalog: Catalog | undefined,
@@ -479,7 +487,10 @@ export function triggerCard(
 	if (trig)
 		for (const p of params) {
 			if (trig.sentence.includes(`{${p.name}}`)) continue;
-			const words = valueToWords(picked[p.name], vars, v => optionLabel?.(p.name, v));
+			// LZT-3082: a stage setting reads as the stage's name, never its id.
+			const words = p.stages
+				? stageName(doc, picked[p.name])
+				: valueToWords(picked[p.name], vars, v => optionLabel?.(p.name, v));
 			if (!words && !p.required) continue;
 			segments.push({ text: `, ${p.label.toLowerCase()} ` });
 			segments.push(

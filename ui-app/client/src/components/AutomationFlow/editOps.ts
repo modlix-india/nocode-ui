@@ -1,5 +1,7 @@
 import {
 	ANY_ROW,
+	OTHER_ROW,
+	OTHER_ROW_LABEL,
 	ASK_NEXT_BRANCH,
 	AskRow,
 	AutomationDoc,
@@ -512,11 +514,17 @@ export function stagesOf(
 }
 
 /** The rows for a message's options (`[{label, value: index}]`); none means a typed question. */
-export function rowsFromOptions(opts: Array<{ label: string; value: any }>): AskRow[] {
+export function rowsFromOptions(
+	opts: Array<{ label: string; value: any }>,
+	other = false,
+): AskRow[] {
 	if (!opts.length) return [{ id: ANY_ROW, text: 'Any answer', any: true }];
-	return opts.map((o, i) => {
+	const rows: AskRow[] = opts.map((o, i) => {
 		const n = Number(o.value);
 		const index = Number.isFinite(n) ? n : i;
 		return { id: `b${index}`, index, text: String(o.label) };
 	});
+	// LZT-3077: under the buttons, the row of a real answer that fits none of them.
+	if (other) rows.push({ id: OTHER_ROW, text: OTHER_ROW_LABEL, other: true });
+	return rows;
 }

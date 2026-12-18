@@ -395,6 +395,9 @@ function Card({
 
 function triggerRun(view: RunView | undefined): CardRun | undefined {
 	if (!view) return undefined;
+	// LZT-3080: a held run has not started; LZT-3078, LZT-3081: how a chat ended.
+	if (view.held) return { state: 'waiting', note: view.held };
+	if (view.ended) return { state: 'done', at: view.endedAt, note: view.ended };
 	return { state: 'done', at: view.startedAt };
 }
 
