@@ -137,7 +137,10 @@ describe('link placeholders (CONTRACT 8.0)', () => {
 		];
 		for (const l of links)
 			for (const c of contexts) {
-				const out = fillLink(l, { ...c, row: { source: 'Social Media', stage: '7', owner: '9' } });
+				const out = fillLink(l, {
+					...c,
+					row: { source: 'Social Media', stage: '7', owner: '9' },
+				});
 				expect(out).not.toMatch(/[[\]{}]/);
 				expect(out).not.toMatch(/=(&|$)/);
 			}
@@ -184,6 +187,68 @@ describe('link placeholders (CONTRACT 8.0)', () => {
 		};
 		expect(singleValues(one)).toEqual({ tpl: 't1' });
 		expect(listValues(one)).toEqual({ tpl: ['t1'] });
+	});
+
+	test('LZT-3046: a function source quick filter on a list param fills the drill link', () => {
+		const path =
+			'/deals?waStep=MESSAGED[&productTemplateId={filter.productTemplateId}][&productId={filters.productId}][&assignedUserId={filters.assignedUserId}]';
+		const spec = (params: Record<string, any>): ReportSpec => ({
+			v: 1,
+			source: 'whatsappKpi',
+			filters: [{ field: 'period', period: 'LAST_30_DAYS' }],
+			params,
+			view: { type: 'KPI' },
+		});
+		const link = (s: ReportSpec) =>
+			fillLink(path, { filters: singleValues(s), lists: listValues(s) });
+		// None picked: the params are absent or empty lists, so every optional part is left out.
+		const none = spec({
+			part: 'kpi',
+			productTemplateId: [],
+			productId: [],
+			assignedUserId: [],
+		});
+		expect(listValues(none)).toEqual({});
+		expect(singleValues(none)).toEqual({ part: 'kpi' });
+		expect(link(none)).toBe('/deals?waStep=MESSAGED');
+		expect(link(spec({ part: 'kpi' }))).toBe('/deals?waStep=MESSAGED');
+		// One pick each: the list of one is the single value too.
+		const one = spec({
+			productTemplateId: ['385'],
+			productId: ['420'],
+			assignedUserId: [4295],
+		});
+		expect(singleValues(one)).toEqual({
+			productTemplateId: '385',
+			productId: '420',
+			assignedUserId: 4295,
+		});
+		expect(listValues(one)).toEqual({
+			productTemplateId: ['385'],
+			productId: ['420'],
+			assignedUserId: [4295],
+		});
+		expect(link(one)).toBe(
+			'/deals?waStep=MESSAGED&productTemplateId=385&productId=420&assignedUserId=4295',
+		);
+		// Two picks: a comma list for {filters.x}; {filter.x} wants exactly one value, so it stays out.
+		const two = spec({
+			productTemplateId: ['385', '418'],
+			assignedUserId: ['4295', '224', ''],
+		});
+		expect(singleValues(two)).toEqual({});
+		expect(listValues(two)).toEqual({
+			productTemplateId: ['385', '418'],
+			assignedUserId: ['4295', '224'],
+		});
+		expect(link(two)).toBe('/deals?waStep=MESSAGED&assignedUserId=4295%2C224');
+		// A filter on the same field keeps its own values; a plain (not list) param stays as before.
+		const both: ReportSpec = {
+			...spec({ productId: ['p9'], deals: true }),
+			filters: [{ field: 'productId', op: 'IN', values: ['a', 'b'] }],
+		};
+		expect(listValues(both)).toEqual({ productId: ['a', 'b'] });
+		expect(singleValues(both)).toEqual({ productId: 'p9', deals: true });
 	});
 
 	test('a chart mark opens the default widget markLink, else the source row link', () => {

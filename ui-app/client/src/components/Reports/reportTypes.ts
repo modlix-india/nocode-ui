@@ -284,6 +284,13 @@ export interface ReportStyle {
 	 * beside it (LZT-2976, the Deal Communication Funnel).
 	 */
 	funnelStyle?: 'tapered' | 'stepped';
+	/**
+	 * LIST over a source the page feeds (`source.host`): draws the rows as an action queue (ADZ-2716): a
+	 * filled severity chip, a type chip, the title and one line, and one uniform right aligned button
+	 * on each row, the top `maxRows` (default 5) by severity, with the pills All, Blockers and AI actions.
+	 */
+	queue?: boolean;
+	maxRows?: number;
 }
 
 export interface ReportDrill {
@@ -475,6 +482,24 @@ export interface CatalogSource {
 	/** FUNCTION sources that page: the param that carries the page number, and the page size. */
 	paging?: { param: string; size: number };
 	records?: CatalogRecords;
+	/**
+	 * ADZ-2716: FUNCTION sources: the order the columns are shown in (the runner lists dimensions first, then
+	 * measures, in no fixed order within each); keys not named keep their place after the named ones.
+	 */
+	columnOrder?: string[];
+	/** ADZ-2716: a TABLE shows the muted value of another column under a column's value: `{name: 'sub'}`. */
+	stack?: Record<string, string>;
+	/**
+	 * ADZ-2716: the PAGE holds this source's rows (the Dashboard component's `hostData`, rows at
+	 * `hostData.items`), loaded by the page's own events, so the widget never calls the runner. The
+	 * page owns what its buttons open (the Dashboard component's `onAction`). Never offered as report data.
+	 */
+	host?: string;
+	/**
+	 * ADZ-2716: a TABLE over this source ends each row with a button of this label; a press hands the row to
+	 * the page (the Dashboard component's `onAction`, action `row`).
+	 */
+	rowAction?: { label: string };
 }
 
 export interface CatalogDefault {
@@ -509,6 +534,8 @@ export interface CatalogDefault {
 	 * shows the last 30 days instead, since one day has no shape; every other period applies.
 	 */
 	overTime?: boolean;
+	/** ADZ-2716: the period an `overTime` widget shows while the dashboard period is one day (default LAST_30_DAYS). */
+	widenTo?: Period;
 	/** ADZ-2651: one plain line under the widget title (what the chart compares). */
 	subtitle?: string;
 	/**

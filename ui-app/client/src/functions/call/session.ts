@@ -2,7 +2,12 @@ import { duplicate } from '@fincity/kirun-js';
 import { setData } from '../../context/StoreContext';
 import { AlertPermission, CallAlerts } from './alerts';
 import { getAuthWatch, inDesigner } from './auth';
-import { CredentialError, callServerFunction, fetchCredentials } from './credentials';
+import {
+	CredentialError,
+	callServerFunction,
+	callServerFunctionKeepalive,
+	fetchCredentials,
+} from './credentials';
 import {
 	CallDisplay,
 	clockOnlyChange,
@@ -18,8 +23,11 @@ import {
 	CallAdapter,
 	CallAdapterFactory,
 	CallCredentials,
+	CallEndDetail,
 	CallState,
 	CallStatePatch,
+	EndedBy,
+	EndMark,
 } from './types';
 
 /**
@@ -201,6 +209,8 @@ interface Session {
 	signingIn?: boolean;
 	/** `Namespace.name` of the server function that stores a diagnostics note on a call row. */
 	noteFunction?: string;
+	/** LZT-3049: `Namespace.name` of the server function that stores how a call ended; unset = off. */
+	endFunction?: string;
 	pending: Map<string, { resolve: () => void; reject: (e: Error) => void; timer: any }>;
 	gotOwnerState?: () => void;
 	/** A follower while it waits for the owner's first state (a new tab or a reload). */
@@ -450,8 +460,18 @@ interface ExpectedLog {
 	at: number;
 	/** The callSince of the call it attached to. */
 	call?: number;
+	/**
+	 * LZT-3042: how long it waits for a call to come up here: EXPECTED_LOG_TTL_MS while a placed
+	 * call's claim is armed, else EXPECTED_LOG_LATE_IN_MS (an incoming push).
+	 */
+	ttl: number;
 }
 let expectedLog: ExpectedLog | undefined;
+/**
+ * LZT-3042: when the agent's own leg of the last placed call ended here (epoch ms, 0 when none or
+ * already answered for). An id told after it is that ended call's id: it never waits for the next.
+ */
+let ownLegEndedAt = 0;
 /** The binding in boundLog came from an expected id (not from a time window), and since when. */
 let boundExact = false;
 let boundAt = 0;
@@ -487,7 +507,7 @@ function bindExact(id: string, session: Session) {
 function adoptExpected(session: Session) {
 	const e = expectedLog;
 	if (!e) return;
-	if (e.call === undefined && Date.now() - e.at <= EXPECTED_LOG_TTL_MS) {
+	if (e.call === undefined && Date.now() - e.at <= e.ttl) {
 		boundLog = e.id;
 		boundExact = true;
 		boundAt = Date.now();
@@ -506,13 +526,31 @@ function adoptExpected(session: Session) {
  */
 function setExpectedLog(session: Session, id: string) {
 	const now = Date.now();
-	expectedLog = { id, at: now };
-	if (session.role === 'follower' || !IN_CALL.has(session.state.status)) return;
+	// LZT-3042: with no call up, an id waits the full TTL only for the leg of a call being placed
+	// (its claim is armed); else only as long as an incoming push waits for its ring.
+	const claimed = expectUntil > now;
+	expectedLog = { id, at: now, ttl: claimed ? EXPECTED_LOG_TTL_MS : EXPECTED_LOG_LATE_IN_MS };
+	if (session.role === 'follower') return;
+	if (!IN_CALL.has(session.state.status)) {
+		// LZT-3042: told after the placed call's own leg already ended here: it is that call's id
+		// (the click to call function answered late) and never binds the next call.
+		if (!claimed && ownLegEndedAt && now - ownLegEndedAt <= OUTBOUND_CLAIM_MS) {
+			expectedLog = undefined;
+			// LZT-3049: that ended call's end record waited for this id.
+			sendAwaiting(session, id);
+		}
+		ownLegEndedAt = 0;
+		return;
+	}
 	// A call is up and this id does not belong to it (another call's push, or a call that is not
 	// the one just placed): it must not wait to bind the next call.
 	const inbound = session.state.direction === 'inbound';
 	const bound = boundExact && boundLog !== id ? boundLog : undefined;
-	const keeps = !!bound && (heard.has(bound) || now - boundAt <= EXPECTED_LOG_WAIT_MS);
+	// LZT-3042: a binding to a server call that has already ended is not kept over this id.
+	const keeps =
+		!!bound &&
+		!heard.get(bound)?.ended &&
+		(heard.has(bound) || now - boundAt <= EXPECTED_LOG_WAIT_MS);
 	const late = inbound ? EXPECTED_LOG_LATE_IN_MS : EXPECTED_LOG_LATE_MS;
 	if (keeps || (inbound && session.state.status !== 'ringing') || callSince < now - late) {
 		expectedLog = undefined;
@@ -538,6 +576,8 @@ function ownLegPatch(
 	) {
 		expectUntil = 0;
 		ownLeg = patch.callId ?? '';
+		claimTab = expectTab;
+		expectTab = 'phone';
 		return { patch: { ...patch, direction: 'outbound' }, own: true };
 	}
 	const sameLeg = !patch.callId || ownLeg === '' || patch.callId === ownLeg;
@@ -595,11 +635,20 @@ function apply(session: Session, reported: CallStatePatch) {
 		callSince = Date.now();
 		boundLog = undefined;
 		boundExact = false;
+		// LZT-3049: a new call: where it was placed from, and no end noted for it yet.
+		callSeq++;
+		callTab = own ? claimTab : 'phone';
+		sessionEnd = undefined;
+		awaitingId = undefined;
 		adoptExpected(session);
 		// The stamps of the last call never carry over to this one (LZT-2256).
 		delete next.talkAt;
 		delete next.callLogId;
 	}
+
+	// LZT-3049: the call here is over: how it ended is recorded (before its binding goes).
+	if (IN_CALL.has(prev.status) && !IN_CALL.has(next.status))
+		recordEnd(session, prev, next.endedAt);
 
 	if (!IN_CALL.has(next.status)) {
 		boundLog = undefined;
@@ -608,6 +657,8 @@ function apply(session: Session, reported: CallStatePatch) {
 		if (expectedLog?.call !== undefined) expectedLog = undefined;
 		if (endTimer) clearTimeout(endTimer);
 		endTimer = undefined;
+		// LZT-3042: the own leg of a placed call ended (see setExpectedLog).
+		if (ownLeg !== undefined && IN_CALL.has(prev.status)) ownLegEndedAt = Date.now();
 		ownLeg = undefined;
 	}
 	// The own leg rings back (never in) until the far end answers, and is answered here at once.
@@ -643,7 +694,11 @@ async function answerOwnLeg(session: Session) {
  * The page is placing a call (`on` true) or the placing failed (`on` false). With `on`, the next
  * call that rings within OUTBOUND_CLAIM_MS is the agent's own leg of it.
  */
-export async function expectOutbound(on = true, callLogId?: string): Promise<CallState> {
+export async function expectOutbound(
+	on = true,
+	callLogId?: string,
+	from: 'phone' | 'other' = 'phone',
+): Promise<CallState> {
 	if (inDesigner()) return designerState();
 	// Placing is over (or never began) and there is no phone: nothing to undo (a page runs Expect off
 	// for every call it places, also with browser calling off).
@@ -659,6 +714,9 @@ export async function expectOutbound(on = true, callLogId?: string): Promise<Cal
 		}
 		if (on) setExpectedLog(session, id);
 		else if (expectedLog?.id === id) expectedLog = undefined;
+		// LZT-3049: the id of the own leg up here came from another tab: it was placed there.
+		if (on && from === 'other' && ownLeg !== undefined && IN_CALL.has(session.state.status))
+			callTab = 'other';
 		return session.state;
 	}
 	// The microphone is asked for at the press, in the tab the user pressed Call in (LZT-2208).
@@ -674,6 +732,10 @@ export async function expectOutbound(on = true, callLogId?: string): Promise<Cal
 		return session.state;
 	}
 	expectUntil = on ? Date.now() + OUTBOUND_CLAIM_MS : 0;
+	// LZT-3049: where the call being placed was placed from (another tab relayed it here).
+	expectTab = on ? from : 'phone';
+	// LZT-3042: a new call is being placed; the last one's ended leg no longer matters.
+	if (on) ownLegEndedAt = 0;
 	if (session.tabHealth) armPlaceWatch(session, on);
 	return session.state;
 }
@@ -719,6 +781,10 @@ function hookUnload() {
 	unloadHooked = true;
 	window.addEventListener('beforeunload', onBeforeUnload);
 	window.addEventListener('pagehide', onPageHide);
+	// Back from the browser's page cache: the page is not closing after all.
+	window.addEventListener('pageshow', () => {
+		closing = false;
+	});
 }
 
 function holdsCall(session: Session | undefined): session is Session {
@@ -758,16 +824,24 @@ function onPageHide() {
 			endReason: 'pageClosed',
 		},
 	});
+	// LZT-3049: the end record now goes with fetch keepalive (and waits in localStorage).
+	closing = true;
+	const mark: EndMark = { by: 'browser_auto', path: 'unload' };
+	markEnd(session, mark);
 	// The audio dies with the page; end the call now so the customer is not left on a dead line.
 	try {
 		session.adapter?.hangup(callId);
 	} catch {
 		// Nothing more can be done while the page goes away.
 	}
+	// An adapter that does not report its end at once: the record is written here.
+	endHere(session, mark);
 }
 
 /** The call this tab dropped by closing or reloading: shown once as ended, never as live. */
 function restoreLost(session: Session) {
+	// LZT-3049: end records a closed page could not confirm are sent again.
+	resendEnds(session);
 	const s = storage();
 	let lost: any;
 	try {
@@ -797,6 +871,223 @@ function restoreLost(session: Session) {
 	session.state = state;
 	if (session.role === 'follower') show(session);
 	else write(session);
+}
+
+// ---------------------------------------------------------------- how each call ended (LZT-3049)
+
+/**
+ * When a browser call ends, the tab holding the phone records who ended it and why, once per
+ * call, through the server function Connect names as `endFunction` (off when unset). The record
+ * is the contract with that function:
+ * - `callLogId`: the server call the browser call is bound to;
+ * - `endedBy`: `agent_click`, `browser_auto`, `remote_bye`, `remote_cancel` or `network`;
+ * - `endPath`: for `browser_auto`, how the engine ended it: `serverEnd` (the server said the call
+ *   was over), `unload` (the page closed), `tabHealth` (the phone moved to another tab),
+ *   `release` (sign out or Disconnect), `repairSignIn`, `sdkLocal` (the provider SDK's own no answer
+ *   timer), or the path the page gave Hangup (`ringGiveUp`); else '';
+ * - `endSipCode`, `endSipReason`: the provider's code and text for the end, null and '' unknown;
+ * - `endSecsDial`: seconds from the call coming up here (ringing) to its end;
+ * - `endSecsAnswer`: seconds from its answer here to its end, null when never answered;
+ * - `endTab`: `other` when the call was placed from another tab, else `phone`;
+ * - `endAt`: epoch ms of the end.
+ * Each record waits in localStorage until the server confirms it, so one sent as the page closes
+ * (fetch keepalive) or one that failed is sent again by the phone tab after the next load. A page
+ * that closed cannot clear its record, so the server may get the same record twice.
+ */
+export interface CallEndRecord {
+	callLogId: string;
+	endedBy: EndedBy;
+	endPath: string;
+	endSipCode: number | null;
+	endSipReason: string;
+	endSecsDial: number;
+	endSecsAnswer: number | null;
+	endTab: 'phone' | 'other';
+	endAt: number;
+}
+
+/** localStorage key prefix (the user id follows) of the end records not yet confirmed. */
+export const END_RECORD_KEY = 'modlix.call.endPending';
+const END_RECORD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const END_RECORD_MAX = 20;
+
+/** Counts the calls that came up here; the last one recorded, so each call is recorded once. */
+let callSeq = 0;
+let recordedFor = 0;
+/** What the engine noted before it ended the call up here itself. */
+let sessionEnd: EndMark | undefined;
+/** Where the call being placed (Expect) was placed from, and the call up here. */
+let expectTab: 'phone' | 'other' = 'phone';
+let claimTab: 'phone' | 'other' = 'phone';
+let callTab: 'phone' | 'other' = 'phone';
+/** The page is closing (pagehide): records go with fetch keepalive. */
+let closing = false;
+/** The record of an own leg that ended before its server call id came (see setExpectedLog). */
+let awaitingId: { record: Omit<CallEndRecord, 'callLogId'>; at: number } | undefined;
+/** Records this tab is sending now, by key, so it never sends one twice at once. */
+const endsInFlight = new Set<string>();
+
+const secs = (ms: number) => Math.max(0, Math.round(ms / 100) / 10);
+const endKey = (r: CallEndRecord) => `${r.callLogId}|${r.endAt}`;
+
+/** The call up here ends without an end from the adapter (the engine ended it): recorded now. */
+function endHere(session: Session, mark: EndMark) {
+	if (!holdsCall(session)) return;
+	markEnd(session, mark);
+	recordEnd(session, session.state, Date.now());
+}
+
+/** Notes who ends the call up here and why, in the session and in the adapter (see markEnd). */
+function markEnd(session: Session, mark: EndMark) {
+	sessionEnd = mark;
+	guard(() => session.adapter?.markEnd?.(mark));
+}
+
+/** Builds the record of the call that just ended here (`prev`) and sends it. */
+function recordEnd(session: Session, prev: CallState, endedAt?: number) {
+	if (session.role === 'follower' || !IN_CALL.has(prev.status) || recordedFor === callSeq) return;
+	recordedFor = callSeq;
+	const mark = sessionEnd;
+	sessionEnd = undefined;
+	// The adapter's own account (its mark, or the provider's end and code) comes first.
+	let end: CallEndDetail | undefined;
+	try {
+		end = session.adapter?.takeEnd?.();
+	} catch {
+		end = undefined;
+	}
+	if (!session.endFunction) return;
+	const answered = prev.status === 'connected' || !!prev.startedAt;
+	const detail: CallEndDetail =
+		end ??
+		(mark
+			? { by: mark.by, path: mark.path ?? '', sipCode: null, sipReason: '' }
+			: {
+					by: answered ? 'remote_bye' : 'remote_cancel',
+					path: '',
+					sipCode: null,
+					sipReason: '',
+				});
+	const endAt = endedAt ?? Date.now();
+	const record: Omit<CallEndRecord, 'callLogId'> = {
+		endedBy: detail.by,
+		endPath: detail.path ?? '',
+		endSipCode: detail.sipCode ?? null,
+		endSipReason: detail.sipReason ?? '',
+		endSecsDial: secs(endAt - (prev.ringAt ?? callSince)),
+		endSecsAnswer: prev.startedAt ? secs(endAt - prev.startedAt) : null,
+		endTab: callTab,
+		endAt,
+	};
+	const callLogId =
+		boundLog ??
+		prev.callLogId ??
+		(expectedLog && expectedLog.call === callSince ? expectedLog.id : undefined);
+	if (!callLogId) {
+		// The click to call function may answer with the id after the leg ended (LZT-3042).
+		awaitingId = { record, at: endAt };
+		return;
+	}
+	void sendEnd(session, { callLogId: String(callLogId), ...record });
+}
+
+/** The id of the own leg that ended before it: its waiting record goes now. */
+function sendAwaiting(session: Session, id: string) {
+	const w = awaitingId;
+	awaitingId = undefined;
+	if (!w || Date.now() - w.at > OUTBOUND_CLAIM_MS) return;
+	void sendEnd(session, { callLogId: id, ...w.record });
+}
+
+function readEnds(): CallEndRecord[] {
+	try {
+		const raw = localStore()?.getItem(userKey(END_RECORD_KEY));
+		const list = raw ? JSON.parse(raw) : [];
+		return Array.isArray(list) ? list.filter(r => r && r.callLogId && r.endAt) : [];
+	} catch {
+		return [];
+	}
+}
+
+function writeEnds(list: CallEndRecord[]) {
+	try {
+		const store = localStore();
+		if (!store) return;
+		if (list.length) store.setItem(userKey(END_RECORD_KEY), JSON.stringify(list));
+		else store.removeItem(userKey(END_RECORD_KEY));
+	} catch {
+		// Storage full or blocked: the record is sent once, without a second try.
+	}
+}
+
+function keepEnd(r: CallEndRecord) {
+	const list = readEnds().filter(x => endKey(x) !== endKey(r));
+	list.push(r);
+	writeEnds(list.slice(-END_RECORD_MAX));
+}
+
+function dropEnd(r: CallEndRecord) {
+	const list = readEnds();
+	const left = list.filter(x => endKey(x) !== endKey(r));
+	if (left.length !== list.length) writeEnds(left);
+}
+
+/**
+ * The end function's answers (`{ ok, reason }`) after which a record is not sent again: stored
+ * (SAVED), stored before (ALREADY_SET), or one that can never be stored (NOT_FOUND, NO_CALL,
+ * BAD_ENDED_BY). NOT_SIGNED_IN is sent again, after the next load.
+ */
+const END_FINAL_REASONS = new Set(['SAVED', 'ALREADY_SET', 'NOT_FOUND', 'NO_CALL', 'BAD_ENDED_BY']);
+
+/** Whether the end function's answer settles the record (it is then no longer kept). */
+function endSettled(out: any): boolean {
+	const reason = String(out?.reason ?? '');
+	if (END_FINAL_REASONS.has(reason)) return true;
+	if (reason === 'NOT_SIGNED_IN') return false;
+	// An answer without a reason (an older function): settled unless it says it failed.
+	if (!reason) return out?.ok !== false;
+	return out?.ok === true;
+}
+
+/**
+ * Whether a failed send is given up: a 4xx answer other than 401 (not signed in), 408 and 429
+ * never succeeds; no answer, a 5xx, or an error from inside the function is sent again.
+ */
+function endGivenUp(e: any): boolean {
+	const status = Number(e?.status) || 0;
+	if (!status || status >= 500) return false;
+	if (status === 401 || status === 408 || status === 429) return false;
+	return status >= 400;
+}
+
+/** Sends one record (kept in localStorage until it is settled). Never throws. */
+async function sendEnd(session: Session, r: CallEndRecord) {
+	const fn = session.endFunction;
+	if (!fn || endsInFlight.has(endKey(r))) return;
+	endsInFlight.add(endKey(r));
+	keepEnd(r);
+	let settled = false;
+	try {
+		const out = closing
+			? await callServerFunctionKeepalive(fn, { ...r })
+			: await callServerFunction(fn, { ...r });
+		settled = endSettled(out);
+	} catch (e) {
+		settled = endGivenUp(e);
+	} finally {
+		endsInFlight.delete(endKey(r));
+	}
+	if (settled) dropEnd(r);
+}
+
+/** The tab holding the phone sends the records still waiting (a closed page, a failed send). */
+function resendEnds(session: Session) {
+	if (session.role === 'follower' || !session.endFunction) return;
+	const now = Date.now();
+	const list = readEnds();
+	const fresh = list.filter(r => now - Number(r.endAt) <= END_RECORD_MAX_AGE_MS);
+	if (fresh.length !== list.length) writeEnds(fresh);
+	for (const r of fresh) void sendEnd(session, r);
 }
 
 // ---------------------------------------------------------------- tabs
@@ -887,11 +1178,21 @@ async function runForTab(session: Session, m: any) {
 		if (m.op === 'answer') await answer(m.callId || undefined, !!m.ringBack);
 		else if (m.op === 'hangup') {
 			// Every tab may ask for the same hangup (the server said the call ended): once is enough.
-			if (IN_CALL.has(session.state.status)) await hangup(m.callId || undefined);
+			// LZT-3042: only the call the asking tab names is hung up, never another call up here.
+			if (IN_CALL.has(session.state.status)) {
+				if (relayedCallIsUp(session, m))
+					await hangup(
+						m.callId || undefined,
+						false,
+						typeof m.endPath === 'string' ? m.endPath : '',
+					);
+				else error = `No call with id ${m.callId || '(none)'}.`;
+			}
 		} else if (m.op === 'dismiss') dismissEnded(session, m.callId || undefined);
 		else if (m.op === 'mute') await mute(!!m.on);
 		else if (m.op === 'hold') await hold(!!m.on);
-		else if (m.op === 'expect') await expectOutbound(m.on !== false, m.callLogId || undefined);
+		else if (m.op === 'expect')
+			await expectOutbound(m.on !== false, m.callLogId || undefined, 'other');
 		else if (m.op === 'dtmf') await sendDtmf(String(m.digit ?? ''));
 		else if (m.op === 'repair') void repairSignIn(session);
 		else if (m.op === 'available') await setAvailability(m.on !== false);
@@ -921,6 +1222,19 @@ async function runForTab(session: Session, m: any) {
 		error = e?.message ?? String(e);
 	}
 	session.channel?.post({ t: 'reply', id: m.id, ok: !error, error });
+}
+
+/**
+ * LZT-3042: whether a hangup another tab sent names the call up here: when it names a browser
+ * call, that call, and when it names a server call, the one bound or stamped here. A relay naming
+ * an older call (one the page in that tab took as ended) never ends the call up. A relay with no
+ * callId is what an older bundle sends (tabs stay open for hours after a deploy): it still hangs up.
+ */
+function relayedCallIsUp(session: Session, m: any): boolean {
+	const callId = String(m.callId ?? '');
+	if (callId && callId !== (session.state.callId ?? '')) return false;
+	const log = String(m.callLogId ?? '');
+	return !log || log === boundLog || log === session.state.callLogId;
 }
 
 function toOwner(
@@ -1358,6 +1672,8 @@ async function lockLost(session: Session) {
 	if (active !== session || session.role !== 'owner') return;
 	bufferNote(describe(session, 'lockLost'));
 	if (session.health) stopTimers(session.health);
+	const mark: EndMark = { by: 'browser_auto', path: 'tabHealth' };
+	endHere(session, mark);
 	const adapter = session.adapter;
 	session.adapter = undefined;
 	session.role = 'follower';
@@ -1718,6 +2034,8 @@ async function becomeOwner(session: Session) {
 		// signIn wrote the error state.
 		return;
 	}
+	// LZT-3049: this tab holds the phone now: it sends what a closed phone tab left unconfirmed.
+	if (active === session) resendEnds(session);
 	// Signed in: keep showing how the last call ended until the next one starts.
 	if (ended && active === session && session.state.status === 'ready') {
 		session.state = { ...ended, error: undefined };
@@ -1909,6 +2227,12 @@ export interface ConnectOptions {
 	/** `Namespace.name` of the function that stores a diagnostics note on a call row. */
 	noteFunction?: string;
 	/**
+	 * LZT-3049: `Namespace.name` of the function that stores how each call ended (for example
+	 * `LeadZumpV2.callEndRecord`). Only the tab holding the phone sends it, once per call. Absent
+	 * or empty: nothing is sent.
+	 */
+	endFunction?: string;
+	/**
 	 * LZT-2869: `never` for a page that should only control the phone (a deal page): the tab does
 	 * not take the phone when it opens or when the phone's tab closes, only when the agent asks
 	 * ("Use this tab", Connect again) or places a call and no other tab has a working phone. Needs
@@ -1969,6 +2293,8 @@ export async function connect(
 	if (active && sameSession(active, identity)) {
 		const session = active;
 		session.sdkFirst = options.sdkFirst === true;
+		if (options.endFunction !== undefined)
+			session.endFunction = options.endFunction.trim() || undefined;
 		applyTabHealth(session, options);
 		applyPhoneWish(session, options);
 		if (session.tabHealth) retryIfStuck(session);
@@ -2014,6 +2340,7 @@ export async function connect(
 		factory,
 		...(options.sdkFirst === true ? { sdkFirst: true } : {}),
 		...(options.phoneTab === 'never' ? { phoneWish: 'never' as const } : {}),
+		...(options.endFunction?.trim() ? { endFunction: options.endFunction.trim() } : {}),
 	};
 	active = session;
 	watchAuth();
@@ -2136,8 +2463,10 @@ export async function answer(callId?: string, ringBack = false): Promise<CallSta
 /**
  * `dismiss`: Close on an ended call's summary. Clears that ended call in every tab of the site
  * and never hangs anything up: a call that started meanwhile is left alone.
+ * `endPath` (LZT-3049): the page ends the call by itself, not on the agent's click (for example
+ * `ringGiveUp`); the end record then says `browser_auto` with that path. Empty: `agent_click`.
  */
-export async function hangup(callId?: string, dismiss = false): Promise<CallState> {
+export async function hangup(callId?: string, dismiss = false, endPath = ''): Promise<CallState> {
 	if (inDesigner()) return designerState();
 	const session = current();
 	if (dismiss) {
@@ -2159,15 +2488,23 @@ export async function hangup(callId?: string, dismiss = false): Promise<CallStat
 	checkCallId(session, callId);
 	if (session.role === 'follower') {
 		try {
-			await toOwner(session, 'hangup', { callId });
+			// LZT-3042: the relay names the call this tab means (see relayedCallIsUp).
+			await toOwner(session, 'hangup', {
+				callId: callId || session.state.callId || '',
+				callLogId: session.state.callLogId || '',
+				endPath: endPath || '',
+			});
 		} catch (e) {
 			fail(session, e);
 		}
 		return session.state;
 	}
+	const mark: EndMark = endPath ? { by: 'browser_auto', path: endPath } : { by: 'agent_click' };
+	markEnd(session, mark);
 	try {
 		await session.adapter!.hangup(callId || session.state.callId);
 	} catch (e) {
+		sessionEnd = undefined;
 		fail(session, e);
 	}
 	// Some SDKs report the end later, or not at all for a local hangup.
@@ -2293,6 +2630,9 @@ export async function setAvailability(available: boolean): Promise<CallState> {
 export async function disconnect(): Promise<CallState> {
 	const session = active;
 	if (!session) return idleState();
+	// LZT-3049: a call up here ends with the sign out (Disconnect, a sign out, another user).
+	const mark: EndMark = { by: 'browser_auto', path: 'release' };
+	endHere(session, mark);
 	active = undefined;
 	session.generation = -1;
 	try {
@@ -2301,6 +2641,7 @@ export async function disconnect(): Promise<CallState> {
 		closeTabs(session);
 		expectedLog = undefined;
 		boundExact = false;
+		ownLegEndedAt = 0;
 		sounds.reset();
 		alerts.reset();
 		session.state = idleState();
@@ -2537,7 +2878,15 @@ function applyLive(report: LiveReport, own: boolean) {
 	const session = active;
 	const quiet = session?.tabHealth === true;
 	const key = `${livePath}|${livePage}`;
-	if (!quiet || changed || liveWritten?.key !== key || !sameLive(liveWritten.report, merged)) {
+	if (
+		!quiet ||
+		changed ||
+		// LZT-3042: a frame of another call held back is written over the page's own copy of it
+		// (the page stores each frame before it runs Live), so it never sticks at the path.
+		merged.callLogId !== report.callLogId ||
+		liveWritten?.key !== key ||
+		!sameLive(liveWritten.report, merged)
+	) {
 		// With tab health off it is written again even when nothing changed (the old behaviour).
 		setData(livePath, duplicate(merged), livePage);
 		liveWritten = { key, report: duplicate(merged) };
@@ -2574,6 +2923,14 @@ function serverEnd(report: LiveReport, merged: LiveReport) {
 		boundExact = false;
 	}
 	if (!merged.terminal || !boundLog || boundLog !== merged.callLogId || endTimer) return;
+	if (endedBeforeThisCall(boundLog)) {
+		// LZT-3042: the bound server call ended before this call came up here, so it is not this
+		// call: its (late) end never hangs this one up, and the binding gives way.
+		boundLog = undefined;
+		boundExact = false;
+		expectedLog = undefined;
+		return;
+	}
 	// LZT-2731: with sdkFirst an incoming call ends on the browser phone's own end; the server's
 	// end waits SERVER_END_FLOOR_MS (the phone's end clears the timer) so a lost BYE cannot keep
 	// the card up for good. An outgoing call (and the agent's own leg of a click to call, which
@@ -2601,9 +2958,18 @@ function bindable(report: LiveReport, merged: LiveReport): boolean {
 	return !!h && !h.ended && h.first >= callSince - 5000 && report.at >= callSince - 5000;
 }
 
+/** LZT-3042: this tab heard the server call end before the call up here came up (callSince). */
+function endedBeforeThisCall(callLogId: string): boolean {
+	const endedAt = heard.get(callLogId)?.endedAt;
+	return endedAt !== undefined && endedAt < callSince;
+}
+
 async function endByServer(session: Session) {
 	if (active !== session || session.role === 'follower') return;
 	if (!IN_CALL.has(session.state.status) || boundLog !== live?.callLogId) return;
+	if (boundLog && endedBeforeThisCall(boundLog)) return;
+	const mark: EndMark = { by: 'browser_auto', path: 'serverEnd' };
+	markEnd(session, mark);
 	try {
 		await session.adapter?.hangup(session.state.callId);
 	} catch {
