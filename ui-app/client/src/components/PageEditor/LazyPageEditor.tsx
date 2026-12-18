@@ -32,6 +32,7 @@ import PageEditorDebugWindow from './components/PageEditorDebugWindow';
 import IssuePopup, { Issue } from './components/IssuePopup';
 import DnDEditor from './editors/DnDEditor/DnDEditor';
 import { toDraftMode } from '../Prompt/draftMode';
+import { isSiteAgent, sidekickEndpointFor, useAppType } from './sidekickAgent';
 import { rebaseLocalEdits, snapshotBaseline } from '../Prompt/openDrafts';
 import { MASTER_FUNCTIONS } from './functions/masterFunctions';
 import {
@@ -421,6 +422,26 @@ export default function LazyPageEditor(props: Readonly<ComponentProps>) {
 	}, [editPageId]);
 
 	const appDefinition = getDataFromPath(appPath, locationHistory, pageExtractor);
+
+	// The sidekick's agent: a website (security app type SITE) goes to the site
+	// agent, everything else to the configured one (AppBuilder by default).
+	const sidekickAppCode: string | undefined =
+		appDefinition?.appCode ?? editPageDefinition?.appCode;
+	const sidekickAppType = useAppType(sidekickAppCode, sidekickEnabled === true);
+	const sidekickEndpoint = sidekickEndpointFor(
+		sidekickAgentEndpoint ?? '/api/ai/appbuilder/chat',
+		sidekickAppType,
+	);
+	// "Open in full page" carries the session to a page whose own chat is
+	// configured on that page. A site agent session only opens on the site
+	// agent's page, so outside SiteZump it is not offered rather than opening
+	// a page that cannot find the chat.
+	const sidekickFullPage =
+		isSiteAgent(sidekickEndpoint) &&
+		sidekickEndpoint !== (sidekickAgentEndpoint ?? '') &&
+		pageDefinition?.appCode !== 'sitezump'
+			? ''
+			: (sidekickOpenFullPageName ?? '');
 
 	// The origin the three canvases load from.
 	//
@@ -1451,8 +1472,8 @@ export default function LazyPageEditor(props: Readonly<ComponentProps>) {
 				editedPageName={editPageDefinition?.name ?? ''}
 				editedPageId={editPageDefinition?.id ?? ''}
 				sidekickEnabled={sidekickEnabled === true}
-				sidekickAgentEndpoint={sidekickAgentEndpoint ?? '/api/ai/appbuilder/chat'}
-				sidekickOpenFullPageName={sidekickOpenFullPageName ?? ''}
+				sidekickAgentEndpoint={sidekickEndpoint}
+				sidekickOpenFullPageName={sidekickFullPage}
 				sidekickDraftMode={toDraftMode(sidekickDraftMode)}
 				onObjectSaved={handleObjectSaved}
 			/>
