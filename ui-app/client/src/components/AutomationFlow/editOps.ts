@@ -1,11 +1,23 @@
 import {
+	ANY_ROW,
+	ASK_NEXT_BRANCH,
+	AskRow,
 	AutomationDoc,
 	AutomationNode,
 	MISSED_BRANCH,
 	NodeType,
 	Transition,
 } from './automationTypes';
-import { BranchItem, FlowItem, Gap, Seq, branchTypeOf, layoutAutomation, locate } from './layout';
+import {
+	BranchItem,
+	FlowItem,
+	Gap,
+	Seq,
+	askNextOf,
+	branchTypeOf,
+	layoutAutomation,
+	locate,
+} from './layout';
 
 /**
  * Edits on the document's graph. Each takes a document and answers a NEW one
@@ -14,8 +26,26 @@ import { BranchItem, FlowItem, Gap, Seq, branchTypeOf, layoutAutomation, locate 
  * remove reconnects what was on either side.
  */
 
-/** `WAIT_UNTIL` is a WAIT until a date and time worked out from the run (LZT-3031). */
-export type InsertKind = 'ACTION' | 'WAIT' | 'WAIT_UNTIL' | 'CHECK' | 'SPLIT' | 'END';
+/**
+ * `WAIT_UNTIL` is a WAIT until a date and time worked out from the run (LZT-3031); `ASK` asks a
+ * question and waits for its answer (LZT-3075).
+ */
+export type InsertKind = 'ACTION' | 'WAIT' | 'WAIT_UNTIL' | 'CHECK' | 'SPLIT' | 'END' | 'ASK';
+
+/** A new stage id (LZT-3079): `stg_` and six letters or digits, never one the document holds. */
+export function newStageId(doc?: AutomationDoc): string {
+	const used = new Set(
+		Object.values(doc?.nodes ?? {})
+			.map(n => n?.stage?.id)
+			.filter(Boolean),
+	);
+	for (;;) {
+		let id = 'stg_';
+		for (let i = 0; i < 6; i++)
+			id += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)];
+		if (!used.has(id)) return id;
+	}
+}
 
 export function cloneDoc(doc: AutomationDoc | undefined): AutomationDoc {
 	const d: AutomationDoc = doc ? JSON.parse(JSON.stringify(doc)) : {};
@@ -50,6 +80,8 @@ function newNode(kind: InsertKind): AutomationNode {
 			return { type: 'CHECK', condition: { operator: 'AND', conditions: [] } };
 		case 'SPLIT':
 			return { type: 'SPLIT' };
+		case 'ASK':
+			return { type: 'ASK', params: {}, rows: [], stage: { id: '', name: '', counts: true } };
 		default:
 			return { type: kind as NodeType };
 	}
@@ -74,6 +106,7 @@ export function insertAt(
 	const d = cloneDoc(doc);
 	const key = nextKey(d);
 	d.nodes![key] = newNode(kind);
+	if (kind === 'ASK') d.nodes![key].stage!.id = newStageId(doc);
 	const ts = d.transitions!;
 	const to = gap.to;
 
@@ -91,6 +124,9 @@ export function insertAt(
 			ts.push({ from: key, to, branch: 'yes' });
 			ts.push({ from: key, to, branch: 'otherwise' });
 		}
+	} else if (kind === 'ASK') {
+		// No rows until a message is chosen; what followed is what the question goes on to.
+		if (to) ts.push({ from: key, to, branch: ASK_NEXT_BRANCH });
 	} else if (kind === 'SPLIT') {
 		const join = nextKey(d);
 		d.nodes![join] = { type: 'JOIN' };
@@ -135,6 +171,7 @@ export function removeNode(doc: AutomationDoc | undefined, key: string): Automat
 	const node = d.nodes![key];
 	if (!node) return d;
 
+	if (node.type === 'ASK') return removeAsk(d, key);
 	if (branchTypeOf(node)) {
 		const layout = layoutAutomation(d);
 		const found = locate(layout, key);
@@ -287,4 +324,199 @@ export function updateNode(
 	for (const [k, v] of Object.entries(patch)) if (v === undefined) delete (next as any)[k];
 	d.nodes![key] = next;
 	return d;
+}
+
+// ───────────────────────────── ASK (LZT-3075, LZT-3079) ─────────────────────────────
+
+/** The steps only a lane holds: reached from `start` without passing `stop` or a step outside the lane. */
+function laneOnly(
+	d: AutomationDoc,
+	start: string | undefined,
+	stop: string | undefined,
+): Set<string> {
+	const out = new Set<string>();
+	if (!start || start === stop) return out;
+	const ts = d.transitions ?? [];
+	const queue = [start];
+	while (queue.length) {
+		const k = queue.shift()!;
+		if (k === stop || out.has(k) || !d.nodes?.[k]) continue;
+		out.add(k);
+		for (const t of ts) if (t.from === k) queue.push(t.to);
+	}
+	// A step something outside the lane also leads to is not lane-only.
+	let changed = true;
+	while (changed) {
+		changed = false;
+		for (const t of ts)
+			if (out.has(t.to) && t.to !== start && !out.has(t.from)) {
+				out.delete(t.to);
+				changed = true;
+			}
+	}
+	return out;
+}
+
+function dropSteps(d: AutomationDoc, gone: Set<string>) {
+	d.transitions = d.transitions!.filter(t => !gone.has(t.from) && !gone.has(t.to));
+	for (const k of gone) delete d.nodes![k];
+}
+
+/** A row's first link out of the ASK. */
+function rowLink(d: AutomationDoc, key: string, rowId: string): Transition | undefined {
+	return d.transitions!.find(t => t.from === key && t.branch === rowId);
+}
+
+/**
+ * Sets an ASK's rows (the message's quick reply buttons, or the one "Any answer" row). A new row
+ * goes on to what follows the question; a row no longer there goes, with the steps only it held.
+ */
+export function setAskRows(
+	doc: AutomationDoc | undefined,
+	key: string,
+	rows: AskRow[],
+): AutomationDoc {
+	const d = cloneDoc(doc);
+	const node = d.nodes![key];
+	if (!node) return d;
+	const next = askNextOf(d.transitions!, key);
+	const keep = new Set(rows.map(r => r.id));
+	const gone = new Set<string>();
+	for (const t of d.transitions!.filter(
+		t => t.from === key && t.branch && t.branch !== ASK_NEXT_BRANCH && !keep.has(t.branch),
+	))
+		laneOnly(d, t.to, next).forEach(k => gone.add(k));
+	d.transitions = d.transitions!.filter(
+		t => !(t.from === key && t.branch && t.branch !== ASK_NEXT_BRANCH && !keep.has(t.branch)),
+	);
+	dropSteps(d, gone);
+	for (const r of rows)
+		if (next && !rowLink(d, key, r.id))
+			d.transitions!.push({ from: key, to: next, branch: r.id });
+	d.nodes![key] = { ...node, rows: rows.map(r => ({ ...r })) };
+	return d;
+}
+
+/** How a row ends: "next" (go on to the next step) or "finish" (an END closes its lane). */
+export function rowEnd(
+	doc: AutomationDoc | undefined,
+	key: string,
+	rowId: string,
+): 'next' | 'finish' {
+	const ts = doc?.transitions ?? [];
+	const next = askNextOf(ts, key);
+	let cur = ts.find(t => t.from === key && t.branch === rowId)?.to;
+	const seen = new Set<string>();
+	while (cur && cur !== next && !seen.has(cur)) {
+		seen.add(cur);
+		if (doc?.nodes?.[cur]?.type === 'END') return 'finish';
+		const out = ts.filter(t => t.from === cur);
+		cur = (out.find(t => !t.branch) ?? out[0])?.to;
+	}
+	return 'next';
+}
+
+/**
+ * Sets how a row ends. "finish": an END at the end of the row's lane (after its steps). "next": that
+ * END goes and the lane leads on to what follows the question again.
+ */
+export function setRowEnd(
+	doc: AutomationDoc | undefined,
+	key: string,
+	rowId: string,
+	end: 'next' | 'finish',
+): AutomationDoc {
+	const d = cloneDoc(doc);
+	if (!d.nodes![key] || rowEnd(d, key, rowId) === end) return d;
+	const ts = d.transitions!;
+	const next = askNextOf(ts, key);
+	// The last link of the lane: the one that leaves it (to `next`, an END, or nowhere).
+	let link = ts.findIndex(t => t.from === key && t.branch === rowId);
+	let from = key;
+	let branch: string | undefined = rowId;
+	const seen = new Set<string>();
+	while (link >= 0) {
+		const to = ts[link].to;
+		if (to === next || d.nodes![to]?.type === 'END' || seen.has(to)) break;
+		seen.add(to);
+		from = to;
+		branch = undefined;
+		const outs = ts.map((t, i) => [t, i] as const).filter(([t]) => t.from === to);
+		link = (outs.find(([t]) => !t.branch) ?? outs[0])?.[1] ?? -1;
+	}
+	if (end === 'finish') {
+		const endKey = nextKey(d);
+		d.nodes![endKey] = { type: 'END' };
+		if (link >= 0) ts[link] = { ...ts[link], to: endKey };
+		else ts.push({ from, to: endKey, ...(branch ? { branch } : {}) });
+		return d;
+	}
+	const endKey = link >= 0 ? ts[link].to : undefined;
+	if (!endKey || d.nodes![endKey]?.type !== 'END') return d;
+	d.transitions = ts
+		.map(t => (t.to === endKey ? (next ? { ...t, to: next } : undefined) : t))
+		.filter((t): t is Transition => !!t);
+	delete d.nodes![endKey];
+	return d;
+}
+
+/** Removes an ASK: what led to it leads to what followed the question; the rows' own steps go. */
+function removeAsk(d: AutomationDoc, key: string): AutomationDoc {
+	const next = askNextOf(d.transitions!, key);
+	const gone = new Set<string>([key]);
+	for (const t of d.transitions!.filter(t => t.from === key && t.branch !== ASK_NEXT_BRANCH))
+		laneOnly(d, t.to, next).forEach(k => gone.add(k));
+	if (next) gone.delete(next);
+	const ts: Transition[] = [];
+	for (const t of d.transitions!) {
+		if (gone.has(t.from)) continue;
+		if (t.to === key) {
+			if (next) ts.push({ ...t, to: next });
+			continue;
+		}
+		if (gone.has(t.to)) continue;
+		ts.push(t);
+	}
+	d.transitions = ts;
+	if (d.start === key) d.start = next;
+	for (const k of gone) delete d.nodes![k];
+	return d;
+}
+
+/** Renames a stage on every question that uses it (LZT-3079); its id stays. */
+export function renameStage(
+	doc: AutomationDoc | undefined,
+	stageId: string,
+	name: string,
+): AutomationDoc {
+	const d = cloneDoc(doc);
+	for (const [k, n] of Object.entries(d.nodes!))
+		if (n?.type === 'ASK' && n.stage?.id === stageId)
+			d.nodes![k] = { ...n, stage: { ...n.stage, name } };
+	return d;
+}
+
+/** The stages of the document's questions, in drawing order of first use, with how many use each. */
+export function stagesOf(
+	doc: AutomationDoc | undefined,
+): Array<{ id: string; name: string; counts: boolean; uses: number }> {
+	const out = new Map<string, { id: string; name: string; counts: boolean; uses: number }>();
+	for (const n of Object.values(doc?.nodes ?? {})) {
+		const s = n?.type === 'ASK' ? n.stage : undefined;
+		if (!s?.id || !s.name?.trim()) continue;
+		const cur = out.get(s.id);
+		if (cur) cur.uses++;
+		else out.set(s.id, { id: s.id, name: s.name, counts: s.counts !== false, uses: 1 });
+	}
+	return Array.from(out.values());
+}
+
+/** The rows for a message's options (`[{label, value: index}]`); none means a typed question. */
+export function rowsFromOptions(opts: Array<{ label: string; value: any }>): AskRow[] {
+	if (!opts.length) return [{ id: ANY_ROW, text: 'Any answer', any: true }];
+	return opts.map((o, i) => {
+		const n = Number(o.value);
+		const index = Number.isFinite(n) ? n : i;
+		return { id: `b${index}`, index, text: String(o.label) };
+	});
 }
