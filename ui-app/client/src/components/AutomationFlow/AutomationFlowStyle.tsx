@@ -195,7 +195,7 @@ ${PREFIX} ._afCard::before {
 ${PREFIX} ._afCard._when { --_afKind: var(--_afWhen); }
 ${PREFIX} ._afCard._do { --_afKind: var(--_afDo); }
 ${PREFIX} ._afCard._wait { --_afKind: var(--_afWait); }
-${PREFIX} ._afCard._if { --_afKind: var(--_afIf); }
+${PREFIX} ._afCard._if, ${PREFIX} ._afCard._ask { --_afKind: var(--_afIf); }
 ${PREFIX} ._afCard._split { --_afKind: var(--_afSplit); }
 ${PREFIX} ._afCard._end { --_afKind: var(--_afEnd); }
 ${PREFIX} ._afCard._goto { border-style: dashed; border-left-style: solid; }
@@ -251,13 +251,13 @@ ${PREFIX} ._afRunBadge, ${PREFIX} ._afChangedBadge, ${PREFIX} ._afIssue {
 	background: var(--_afGround);
 	color: var(--_afInkMuted);
 }
-${PREFIX} ._afRunBadge._done, ${PREFIX} ._afRunBadge._heard { color: var(--_afDone); }
+${PREFIX} ._afRunBadge._done, ${PREFIX} ._afRunBadge._heard, ${PREFIX} ._afRunBadge._answered { color: var(--_afDone); }
 ${PREFIX} ._afRunBadge._waiting, ${PREFIX} ._afRunBadge._running { color: var(--_afWaiting); }
 ${PREFIX} ._afRunBadge._failed, ${PREFIX} ._afIssue._error { color: var(--_afFailed); }
 ${PREFIX} ._afRunBadge._timedOut, ${PREFIX} ._afIssue._warning { color: var(--_afWarning); }
 ${PREFIX} ._afChangedBadge { color: var(--_afAccent); }
 ${PREFIX} ._afCard._run_skipped, ${PREFIX} ._afCard._run_notYet { opacity: 0.6; }
-${PREFIX} ._afCard._run_done::before, ${PREFIX} ._afCard._run_heard::before { background: var(--_afDone); border-color: var(--_afDone); }
+${PREFIX} ._afCard._run_done::before, ${PREFIX} ._afCard._run_heard::before, ${PREFIX} ._afCard._run_answered::before { background: var(--_afDone); border-color: var(--_afDone); }
 ${PREFIX} ._afCard._run_waiting::before { background: var(--_afWaiting); border-color: var(--_afWaiting); }
 ${PREFIX} ._afCard._run_failed::before { background: var(--_afFailed); border-color: var(--_afFailed); }
 
@@ -445,6 +445,11 @@ ${PREFIX} ._afCondProblem { flex: 1 1 100%; color: #B91C1C; font-size: 12px; }
 ${PREFIX} ._afRangeEnd { display: flex; align-items: center; gap: 6px; flex: 1 1 160px; min-width: 0; }
 ${PREFIX} ._afRangeEnd ._afInput { flex: 1; min-width: 0; }
 ${PREFIX} ._afRangeLabel { flex: 0 0 auto; font-size: 12px; color: var(--_afInkMuted); }
+/* LZT-3075: an Ask step's answers, and the stages list, one line each. */
+${PREFIX} ._afAskRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+${PREFIX} ._afAskRow ._afInput { flex: 1 1 140px; min-width: 0; }
+${PREFIX} ._afAskRowText { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+${PREFIX} ._afAskRow ._afSelect { flex: 0 1 auto; }
 ${PREFIX} ._afLinkButton {
 	align-self: flex-start;
 	border: 0;
