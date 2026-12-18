@@ -293,12 +293,21 @@ export function PagePreview({
 		}
 	}, [surface, draftOrigin]);
 
+	// A reload asked for in the same update that changed `src` is skipped: the new
+	// src is already a fresh load. Posting EDITOR_RELOAD then reaches the OLD
+	// document still in the frame, whose `location.reload()` cancels the
+	// navigation, so the pane kept showing the previous page while the path box
+	// named the new one (an agent writing page B while the pane was on page A).
 	const seenReloadRef = useRef(reloadSignal);
+	const seenSrcRef = useRef(src);
 	useEffect(() => {
+		const srcChanged = seenSrcRef.current !== src;
+		seenSrcRef.current = src;
 		if (reloadSignal === seenReloadRef.current) return;
 		seenReloadRef.current = reloadSignal;
+		if (srcChanged) return;
 		reload();
-	}, [reloadSignal, reload]);
+	}, [reloadSignal, reload, src]);
 
 	/**
 	 * Point the pane at whatever is in the box.
