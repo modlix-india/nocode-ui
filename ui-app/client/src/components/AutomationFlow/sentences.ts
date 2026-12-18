@@ -396,11 +396,36 @@ export function triggerCard(
 	const trig: CatalogTrigger | undefined = findTrigger(catalog, doc.trigger?.key);
 	const labels: Record<string, string> = {};
 	for (const f of trig?.fields ?? []) labels[f.name] = f.label;
+	// LZT-3074: the trigger's settings read like an action's params: a placeholder the sentence names
+	// is filled with the picked value's label; any other setting follows the sentence (", product Skyline").
+	const params = trig?.params ?? [];
+	for (const p of params) labels[p.name] = p.label;
+	const picked = doc.trigger?.params ?? {};
+	const isParam = (name: string) => params.some(p => p.name === name);
+	const paramLabel: OptionLabeller | undefined = optionLabel
+		? (name, value) => (isParam(name) ? optionLabel(name, value) : undefined)
+		: undefined;
 	const segments: Segment[] = trig
-		? fillSentence(trig.sentence, pinnedTriggerValues(doc.trigger?.filter), vars, labels)
+		? fillSentence(
+				trig.sentence,
+				{ ...pinnedTriggerValues(doc.trigger?.filter), ...picked },
+				vars,
+				labels,
+				paramLabel,
+			)
 		: doc.trigger?.key
 			? [{ text: doc.trigger.key, chip: true }]
 			: [{ text: 'choose what starts this', chip: true, empty: true }];
+	if (trig)
+		for (const p of params) {
+			if (trig.sentence.includes(`{${p.name}}`)) continue;
+			const words = valueToWords(picked[p.name], vars, v => optionLabel?.(p.name, v));
+			if (!words && !p.required) continue;
+			segments.push({ text: `, ${p.label.toLowerCase()} ` });
+			segments.push(
+				words ? { text: words, chip: true } : { text: p.label, chip: true, empty: true },
+			);
+		}
 	const filter = conditionToWords(doc.trigger?.filter, vars, optionLabel);
 	return { verb: 'WHEN', segments, detail: filter ? `where ${filter}` : undefined };
 }
