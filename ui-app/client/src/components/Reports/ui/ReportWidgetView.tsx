@@ -148,8 +148,8 @@ export interface ReportWidgetViewProps {
 	/** How the numbers are worked out (the app default's help): an info button shows it. */
 	help?: string;
 	/**
-	 * ADZ-2716: what the page holds for a host source (`source.host`): the rows at `items`, the count of AI actions
-	 * at `nai`, `busy` while the page loads them.
+	 * ADZ-2716: what the page holds for a host source (`source.host`): the rows at `items`, `busy` while the page
+	 * loads them (ADZ-2652: the queue shows no count, so `nai` is not read).
 	 */
 	hostData?: any;
 	/** ADZ-2716: a row button, Refresh or "All recommendations" of a host or table widget: the page decides. */
@@ -759,11 +759,6 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 					return (
 						<ActionQueue
 							rows={shown.rows as QueueRow[]}
-							nAi={
-								Number.isFinite(Number(props.hostData?.nai))
-									? Number(props.hostData?.nai)
-									: undefined
-							}
 							busy={!!props.hostData?.busy}
 							maxRows={style.maxRows}
 							allHref={source?.moreLink?.path}

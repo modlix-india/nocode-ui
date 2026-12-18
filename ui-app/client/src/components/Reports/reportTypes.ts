@@ -287,7 +287,8 @@ export interface ReportStyle {
 	/**
 	 * LIST over a source the page feeds (`source.host`): draws the rows as an action queue (ADZ-2716): a
 	 * filled severity chip, a type chip, the title and one line, and one uniform right aligned button
-	 * on each row, the top `maxRows` (default 5) by severity, with the pills All, Blockers and AI actions.
+	 * on each row, under the tabs Blockers and AI Actions the top `maxRows` (default 5) of that kind by severity
+	 * (ADZ-2652: no All tab, no counts).
 	 */
 	queue?: boolean;
 	maxRows?: number;
