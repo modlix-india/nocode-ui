@@ -28,6 +28,8 @@ export type Condition = ConditionGroup | ConditionLeaf;
 export interface TriggerRef {
 	key: string;
 	filter?: ConditionGroup;
+	/** The trigger's settings (LZT-3074), by the names its catalog entry's `params` declare. */
+	params?: Record<string, any>;
 }
 
 export interface AutomationNode {
@@ -114,6 +116,13 @@ export interface CatalogTrigger {
 	subject?: string;
 	subjectPath?: string;
 	fields?: Array<CatalogField>;
+	/**
+	 * Settings the automation picks for this trigger (LZT-3074), kept in `trigger.params` and
+	 * picked like an action's params. One with `match` narrows when a run starts.
+	 */
+	params?: Array<CatalogParam>;
+	/** The setting of which only one live automation may hold each value. */
+	oneLivePer?: string;
 }
 
 export interface CatalogParam {
@@ -125,6 +134,8 @@ export interface CatalogParam {
 	/** A fixed list to pick from (a built-in action's, such as the app's notifications). */
 	choices?: PickOption[];
 	variables?: boolean;
+	/** A trigger setting only (LZT-3074): the event's field the picked value must equal. */
+	match?: string;
 }
 
 export interface CatalogOutput {
