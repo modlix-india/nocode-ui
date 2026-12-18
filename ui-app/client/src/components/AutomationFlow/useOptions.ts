@@ -97,7 +97,7 @@ export function useOptionLabels(
 			if (p.options && doc?.trigger?.params?.[p.name] !== undefined)
 				byName.set(p.name, p.options);
 		for (const [key, node] of Object.entries(doc?.nodes ?? {})) {
-			if (node?.type === 'ACTION') {
+			if (node?.type === 'ACTION' || node?.type === 'ASK') {
 				const act = findAction(catalog, node.action);
 				// A step's outputs with choices (LZT-3031 "Get latest deal": its stage) name their values in conditions.
 				for (const o of act?.outputs ?? [])
