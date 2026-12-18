@@ -13,6 +13,8 @@ import {
 	clockOnlyChange,
 	computeDisplay,
 	DisplayTicker,
+	liveReasonText,
+	PROVIDER_NO_RESPONSE,
 	sameDisplay,
 } from './display';
 import { getCallProvider } from './registry';
@@ -2690,6 +2692,13 @@ export interface LiveReport {
 	/** The stored recording, once the server has it. */
 	recordingFile?: string;
 	provider?: string;
+	/**
+	 * LZT-3070: why the server ended the call (its refusalReason, for example
+	 * PROVIDER_NO_RESPONSE), and the card's words for it ('' when the card keeps its own text).
+	 * Only the frame that says it carries it: a later frame without one clears it.
+	 */
+	reason?: string;
+	reasonText?: string;
 }
 
 /** What the server adds about a call as it goes; a frame without one keeps the one already known. */
@@ -2825,7 +2834,7 @@ export function mergeLive(prev: LiveReport | undefined, next: LiveReport): LiveR
 	const isBound = !!bound && next.callLogId === bound && prev?.callLogId !== bound;
 	if (!isBound && (olderCall(prev, next) || heldOther(prev, next))) return prev!;
 	const same = !!prev && prev.callLogId === next.callLogId;
-	if (same && liveRank(next) < liveRank(prev!)) return prev!;
+	if (same && liveRank(next) < liveRank(prev!) && !lateWins(prev!, next)) return prev!;
 	const answeredFrom = [
 		next.status === 'IN_PROGRESS' ? next.at : 0,
 		same ? (prev!.answeredAt ?? 0) : 0,
@@ -2843,7 +2852,22 @@ export function mergeLive(prev: LiveReport | undefined, next: LiveReport): LiveR
 	if (same)
 		for (const k of LIVE_DETAILS)
 			if (merged[k] === undefined && prev![k] !== undefined) (merged as any)[k] = prev![k];
+	delete merged.reason;
+	delete merged.reasonText;
+	if (next.reason) {
+		merged.reason = next.reason;
+		merged.reasonText = liveReasonText(next.reason, merged.provider);
+	}
 	return merged;
+}
+
+/**
+ * LZT-3070: the server closed this call as PROVIDER_NO_RESPONSE (TeleCMI accepted it and sent
+ * nothing in time), so any later frame of the same call that says otherwise is the real outcome
+ * and wins, even ringing or in progress.
+ */
+function lateWins(prev: LiveReport, next: LiveReport): boolean {
+	return prev.reason === PROVIDER_NO_RESPONSE && next.reason !== PROVIDER_NO_RESPONSE;
 }
 
 function sameLive(a: LiveReport | undefined, b: LiveReport): boolean {
@@ -2855,6 +2879,7 @@ function sameLive(a: LiveReport | undefined, b: LiveReport): boolean {
 		(a.talkDuration ?? 0) === (b.talkDuration ?? 0) &&
 		(a.answeredAt ?? 0) === (b.answeredAt ?? 0) &&
 		a.at === b.at &&
+		(a.reason ?? '') === (b.reason ?? '') &&
 		LIVE_DETAILS.every(k => a[k] === b[k])
 	);
 }
@@ -3000,6 +3025,11 @@ export function liveFrame(
 				at: Number(report.at) || Date.now(),
 				answeredAt: Number(report.answeredAt ?? 0) || 0,
 				...liveDetails(report),
+				...(report.reason !== undefined &&
+				report.reason !== null &&
+				String(report.reason) !== ''
+					? { reason: String(report.reason) }
+					: {}),
 			},
 			true,
 		);
