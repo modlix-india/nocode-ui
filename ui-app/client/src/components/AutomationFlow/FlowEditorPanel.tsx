@@ -731,6 +731,20 @@ export function ConditionBuilder({
 
 // ───────────────────────────── panels ─────────────────────────────
 
+/**
+ * The settings a trigger keeps for another trigger: the values of the settings both declare
+ * (LZT-3074), as an action keeps its params when another action is picked.
+ */
+export function keptTriggerParams(
+	params: Record<string, any> | undefined,
+	next: CatalogParam[] | undefined,
+): Record<string, any> | undefined {
+	const keep: Record<string, any> = {};
+	for (const p of next ?? [])
+		if (params?.[p.name] !== undefined && params[p.name] !== '') keep[p.name] = params[p.name];
+	return Object.keys(keep).length ? keep : undefined;
+}
+
 function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 	const trig = findTrigger(catalog, doc.trigger?.key);
 	const vars = variablesFor(doc, catalog);
@@ -743,9 +757,16 @@ function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 					onChange={e => {
 						const d = cloneDoc(doc);
 						const same = d.trigger?.key === e.target.value;
+						const params = same
+							? d.trigger?.params
+							: keptTriggerParams(
+									d.trigger?.params,
+									findTrigger(catalog, e.target.value)?.params,
+								);
 						d.trigger = {
 							key: e.target.value,
 							...(same && d.trigger?.filter ? { filter: d.trigger.filter } : {}),
+							...(params && Object.keys(params).length ? { params } : {}),
 						};
 						onChange(d);
 					}}
@@ -761,6 +782,27 @@ function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 					)}
 				</select>
 			</Field>
+			{doc.trigger?.key &&
+				(trig?.params ?? []).map(p => (
+					<ParamInput
+						key={p.name}
+						param={{ ...p, variables: false }}
+						value={doc.trigger?.params?.[p.name]}
+						vars={[]}
+						appCode={appCode}
+						onChange={v => {
+							const d = cloneDoc(doc);
+							const params = { ...(d.trigger?.params ?? {}) };
+							if (v === undefined || v === '') delete params[p.name];
+							else params[p.name] = v;
+							const t = { ...(d.trigger ?? { key: '' }) };
+							if (Object.keys(params).length) t.params = params;
+							else delete t.params;
+							d.trigger = t;
+							onChange(d);
+						}}
+					/>
+				))}
 			{doc.trigger?.key && (
 				<div className="_afField">
 					<span className="_afFieldLabel">Only when</span>
@@ -774,6 +816,7 @@ function TriggerPanel({ doc, catalog, appCode, onChange }: PanelProps) {
 							d.trigger = {
 								key: d.trigger?.key ?? '',
 								...(filter ? { filter } : {}),
+								...(d.trigger?.params ? { params: d.trigger.params } : {}),
 							};
 							onChange(d);
 						}}
