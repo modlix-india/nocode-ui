@@ -545,6 +545,13 @@ export interface CatalogDefault {
 	 * for the session. `subtitle` replaces the default's line while the mode is on.
 	 */
 	modes?: CatalogMode[];
+	/**
+	 * ADZ-2653: a button at the right end of the modes row (the widget's second header line), for
+	 * example "View full Analytics". A press goes to the page (the Dashboard's `onAction`, action
+	 * `all`, with `path` as `href`); without a page handler it opens `path`. While it is there the
+	 * source's own "View all" link under the rows is not shown.
+	 */
+	modesAction?: { label: string; path?: string };
 }
 
 export interface CatalogMode {
