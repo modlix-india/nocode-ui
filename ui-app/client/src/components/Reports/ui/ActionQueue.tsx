@@ -2,10 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Icon } from './common';
 
 /**
- * ADZ-2716: a list of things to act on, drawn as the Overview's "Today's action queue": the pills All,
- * Blockers and AI actions with their counts, the top rows by severity (a filled severity chip, a type
- * chip, the title, one line) and one uniform, right aligned button on each row, and an "All N
- * recommendations" button. The rows belong to the page (a host source), so a press hands the row back.
+ * ADZ-2716: a list of things to act on, drawn as the Overview's "Today's action queue": the top rows by
+ * severity (a filled severity chip, a type chip, the title, one line) and one uniform, right aligned button
+ * on each row. The rows belong to the page (a host source), so a press hands the row back.
+ * ADZ-2652 (18 Dec): two sections only, the tabs Blockers and AI Actions (no All tab), each showing at most
+ * the top `maxRows` (5) of its own kind by severity. No tab and no button carries a count: the button reads
+ * "All recommendations" and opens the Recommendations page. Blockers is the first tab; when there is no
+ * blocker but there are AI actions, AI Actions opens first, until a tab is picked.
  */
 
 export interface QueueRow {
@@ -20,7 +23,7 @@ export interface QueueRow {
 	[key: string]: any;
 }
 
-type Pill = 'ALL' | 'B' | 'A';
+type Pill = 'B' | 'A';
 
 export const QUEUE_DEFAULT_ROWS = 5;
 
@@ -33,11 +36,9 @@ export function severityClass(attention: string | undefined): string {
 	return 'housekeeping';
 }
 
-/** The rows a pill keeps, most urgent first (a stable sort: a blocker stays before an AI action of its level). */
+/** The rows a tab keeps (one kind), most urgent first (a stable sort), at most `max`. */
 export function queueRows(rows: QueueRow[], pill: Pill, max: number): QueueRow[] {
-	const kept = rows.filter(r =>
-		pill === 'B' ? r.qt === 'B' : pill === 'A' ? r.qt === 'A' : true,
-	);
+	const kept = rows.filter(r => r.qt === pill);
 	const ranked = kept
 		.map((r, i) => ({ r, i }))
 		.sort((a, b) => Number(a.r.rank ?? 9) - Number(b.r.rank ?? 9) || a.i - b.i)
@@ -47,7 +48,6 @@ export function queueRows(rows: QueueRow[], pill: Pill, max: number): QueueRow[]
 
 export function ActionQueue({
 	rows,
-	nAi,
 	busy,
 	maxRows,
 	allHref,
@@ -55,26 +55,30 @@ export function ActionQueue({
 	onAll,
 }: Readonly<{
 	rows: QueueRow[];
-	/** The number of AI actions the feed has (the rows hold only the first few). */
-	nAi?: number;
 	busy?: boolean;
 	maxRows?: number;
 	allHref?: string;
 	onRow: (row: QueueRow) => void;
 	onAll?: (href: string) => void;
 }>) {
-	const [pill, setPill] = useState<Pill>('ALL');
-	const blockers = useMemo(() => rows.filter(r => r.qt === 'B').length, [rows]);
-	const ai = nAi ?? rows.filter(r => r.qt === 'A').length;
+	const [picked, setPicked] = useState<Pill | undefined>(undefined);
+	const has = useMemo(
+		() => ({ B: rows.some(r => r.qt === 'B'), A: rows.some(r => r.qt === 'A') }),
+		[rows],
+	);
+	const pill: Pill = picked ?? (!has.B && has.A ? 'A' : 'B');
 	const shown = useMemo(
 		() => queueRows(rows, pill, maxRows ?? QUEUE_DEFAULT_ROWS),
 		[rows, pill, maxRows],
 	);
 	const pills: Array<[Pill, string]> = [
-		['ALL', `All (${blockers + ai})`],
-		['B', `Blockers (${blockers})`],
-		['A', `AI actions (${ai})`],
+		['B', 'Blockers'],
+		['A', 'AI Actions'],
 	];
+	let empty = 'Nothing needs action right now.';
+	if (busy) empty = 'Loading the queue...';
+	else if (rows.length)
+		empty = pill === 'B' ? 'No blockers right now.' : 'No AI actions right now.';
 	return (
 		<div className="_rpQ">
 			<div className="_rpQBar">
@@ -86,7 +90,7 @@ export function ActionQueue({
 							role="tab"
 							aria-selected={pill === k}
 							className={`_rpQPill${pill === k ? ' _on' : ''}`}
-							onClick={() => setPill(k)}
+							onClick={() => setPicked(k)}
 						>
 							{label}
 						</button>
@@ -98,9 +102,7 @@ export function ActionQueue({
 						className="_rpBtn _rpQAll"
 						onClick={() => onAll?.(allHref)}
 					>
-						{ai
-							? `All ${ai} ${ai === 1 ? 'recommendation' : 'recommendations'}`
-							: 'All recommendations'}
+						All recommendations
 						<Icon name="fa-arrow-right" />
 					</button>
 				) : null}
@@ -129,11 +131,7 @@ export function ActionQueue({
 						</button>
 					</div>
 				))}
-				{!shown.length ? (
-					<div className="_rpState _rpMuted">
-						{busy ? 'Loading the queue...' : 'Nothing needs action right now.'}
-					</div>
-				) : null}
+				{!shown.length ? <div className="_rpState _rpMuted">{empty}</div> : null}
 			</div>
 		</div>
 	);
