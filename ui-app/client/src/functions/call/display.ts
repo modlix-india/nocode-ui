@@ -287,6 +287,25 @@ export function computeDisplay(
 	};
 }
 
+/**
+ * LZT-3070: the reason the server gives when it closed an outgoing call because the provider
+ * accepted the click to call and then sent nothing at all (no ringing, no answer, no CDR).
+ */
+export const PROVIDER_NO_RESPONSE = 'PROVIDER_NO_RESPONSE';
+
+const PROVIDER_NAMES: Record<string, string> = { TELECMI: 'TeleCMI', EXOTEL: 'Exotel' };
+
+/**
+ * LZT-3070: the card's words for a server report with a `reason` the agent can act on, else ''.
+ * Only PROVIDER_NO_RESPONSE has words here; every other reason (a call TeleCMI did report on,
+ * the browser phone not taking the call) keeps the card's own text.
+ */
+export function liveReasonText(reason: any, provider?: any): string {
+	if (str(reason) !== PROVIDER_NO_RESPONSE) return '';
+	const name = PROVIDER_NAMES[str(provider).toUpperCase()] ?? 'The provider';
+	return `Call did not go through. ${name} did not start the call. Try again.`;
+}
+
 /** Same values in every field: nothing to write. */
 export function sameDisplay(a: CallDisplay | undefined, b: CallDisplay): boolean {
 	if (!a) return false;
