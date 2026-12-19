@@ -1,4 +1,5 @@
 import {
+	AGENTS,
 	liveAgentEndpoint,
 	runsHere,
 	toRunIn,
@@ -83,6 +84,15 @@ describe('builderOrigins', () => {
 		]);
 		expect(builderOrigins('', 'leadzump').map(b => b.origin)).toEqual(['https://leadzump.ai']);
 	});
+	it('signs the SiteZump site agent in on SiteZump alone', () => {
+		expect(builderOrigins('local', 'sitezump')).toEqual([
+			{ origin: 'https://local.sitezump.ai', label: 'SiteZump' },
+		]);
+		expect(builderOrigins('dev', 'sitezump').map(b => b.origin)).toEqual([
+			'https://dev.sitezump.ai',
+		]);
+		expect(builderOrigins('', 'sitezump').map(b => b.origin)).toEqual(['https://sitezump.ai']);
+	});
 	it('signs the CXZump agent in on cxzump.ai, and on cxlanding locally', () => {
 		expect(builderOrigins('dev', 'cxzump').map(b => b.origin)).toEqual([
 			'https://dev.cxzump.ai',
@@ -147,6 +157,7 @@ describe('small readers', () => {
 		expect(toDraftAgent(undefined)).toBe('appbuilder');
 		expect(toDraftAgent('LeadZump')).toBe('leadzump');
 		expect(toDraftAgent('other')).toBe('appbuilder');
+		expect(toDraftAgent(' SiteZump ')).toBe('sitezump');
 	});
 	it('defaults an unknown mode', () => {
 		expect(toMode('compact')).toBe('compact');
@@ -230,6 +241,8 @@ describe('which app the bridge mints for', () => {
 		expect(wantsDraftAppToken('appbuilder')).toBe(false);
 		expect(wantsDraftAppToken('leadzump')).toBe(true);
 		expect(wantsDraftAppToken('cxzump')).toBe(true);
+		// The site agent admits SiteZump's own token, like AppBuilder.
+		expect(wantsDraftAppToken('sitezump')).toBe(false);
 	});
 	it('mints for the draft app when asked, else the session app', () => {
 		// CXZump: a builder signed in on cxlanding gets a cxzump token.
@@ -252,5 +265,15 @@ describe('which app the bridge mints for', () => {
 		// The AppBuilder agent runs on the builder's token, whatever the draft app.
 		expect(sessionFitsAgent('appbuilder', 'crumbcob', 'appbuilder')).toBe(true);
 		expect(sessionFitsAgent('sitezump', 'crumbcob', 'appbuilder')).toBe(true);
+	});
+});
+
+describe('the SiteZump draft agent', () => {
+	it('talks to the site agent with the builder sign-in', () => {
+		expect(AGENTS.sitezump).toEqual({
+			endpoint: '/api/ai/sitezump/chat',
+			appCodeHeader: 'builder',
+			title: 'SiteZump',
+		});
 	});
 });
