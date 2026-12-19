@@ -28,6 +28,8 @@ export interface CardRun {
 	branch?: string;
 	/** An ASK's answer (LZT-3075). */
 	answer?: string;
+	/** What the card says instead of its state's words (LZT-3078 to 3081: "No answer", "Taken over by Asha"). */
+	note?: string;
 }
 
 const FINISHED = new Set(['DONE', 'FAILED', 'CANCELLED']);
@@ -46,6 +48,10 @@ function stateOf(e: RunLogEntry): CardRunState {
 			return 'heard';
 		case 'ANSWERED':
 			return 'answered';
+		// LZT-3078, LZT-3077: a reminder ran, or a reply was not an answer; the question still waits.
+		case 'REMINDED':
+		case 'NOT_ANSWER':
+			return 'waiting';
 		case 'CANCELLED':
 			return 'cancelled';
 		default:
@@ -62,6 +68,12 @@ export interface RunView {
 	/** When the run began: the first log time. */
 	startedAt?: string | number;
 	finished: boolean;
+	/** LZT-3080: set while the run is held: what it waits for. */
+	held?: string;
+	/** LZT-3078, LZT-3081: how a finished run ended, in words ("No answer", "Taken over by Asha"). */
+	ended?: string;
+	/** When it finished: the last log time. */
+	endedAt?: string | number;
 }
 
 export function runView(run: AutomationRun | undefined): RunView | undefined {
@@ -98,7 +110,25 @@ export function runView(run: AutomationRun | undefined): RunView | undefined {
 		questions,
 		startedAt: log[0]?.at,
 		finished: FINISHED.has(String(run.status ?? '').toUpperCase()),
+		held: run.held || undefined,
+		ended: run.outcome ? endedWords(run) : undefined,
+		endedAt: run.outcome ? log[log.length - 1]?.at : undefined,
 	};
+}
+
+/** The words of a run's outcome (LZT-3078, LZT-3081): the engine's own, else the outcome's. */
+export function endedWords(run: AutomationRun): string {
+	const words = (run.error ?? '').trim();
+	switch (String(run.outcome ?? '').toUpperCase()) {
+		case 'NO_ANSWER':
+			return words || 'No answer';
+		case 'SEND_FAILED':
+			return words ? `Not delivered: ${words}` : 'Not delivered';
+		case 'TAKEN_OVER':
+			return words || (run.by ? `Taken over by ${run.by}` : 'Taken over');
+		default:
+			return words || String(run.outcome);
+	}
 }
 
 export function cardRun(view: RunView | undefined, key: string): CardRun | undefined {
@@ -132,6 +162,7 @@ export function shortTime(v: string | number | undefined): string {
 /** The words a card shows for its run state; `ask` for a question step (LZT-3075). */
 export function runWords(c: CardRun | undefined, ask?: boolean): string {
 	if (!c) return '';
+	if (c.note) return c.at && c.state !== 'waiting' ? `${c.note}, ${shortTime(c.at)}` : c.note;
 	switch (c.state) {
 		case 'answered':
 			return `Answered: ${c.answer ?? ''}${c.at ? `, ${shortTime(c.at)}` : ''}`;
