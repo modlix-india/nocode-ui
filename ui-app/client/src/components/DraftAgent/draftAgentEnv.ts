@@ -94,8 +94,9 @@ export function hostForEnv(prodHost: string, env: DraftEnv): string {
  * An explicit `draftAgentHost` on the app is the whole answer. Otherwise the
  * LeadZump agent signs in where LeadZump's own customers do, because they have no
  * AppBuilder or SiteZump account, the CXZump agent on cxzump.ai (cxlanding, where
- * builders manage CXZump; CXZump itself lives on each builder's domain), and the
- * AppBuilder agent tries AppBuilder and then SiteZump.
+ * builders manage CXZump; CXZump itself lives on each builder's domain), the
+ * SiteZump site agent on SiteZump alone (a site is built there, never in
+ * AppBuilder), and the AppBuilder agent tries AppBuilder and then SiteZump.
  */
 export function builderOrigins(
 	env: DraftEnv,
@@ -112,6 +113,8 @@ export function builderOrigins(
 		return [named(hostOverride, hostForEnv(hostOverride, env))];
 
 	if (agent === 'leadzump') return [named('leadzump.ai', 'LeadZump')];
+
+	if (agent === 'sitezump') return [named('sitezump.ai', 'SiteZump')];
 
 	// CXZump itself runs on each builder's own domain. Builders sign in on cxzump.ai,
 	// which serves cxlanding: the self-serve app they manage CXZump from. The local
@@ -158,16 +161,17 @@ export function hostOfPattern(pattern: string | undefined): string {
 		.replace(/[/:].*$/, '');
 }
 
-export type DraftAgentName = 'appbuilder' | 'leadzump' | 'cxzump';
+export type DraftAgentName = 'appbuilder' | 'leadzump' | 'cxzump' | 'sitezump';
 
 /**
  * The agent a draft talks to, from the app's `draftAgent` property.
  *
- * Missing or unrecognised means AppBuilder, which is the agent that builds.
+ * Missing or unrecognised means AppBuilder, which is the agent that builds. A
+ * site SiteZump made carries `sitezump`: the site agent, signed in on SiteZump.
  */
 export function toDraftAgent(value: any): DraftAgentName {
 	const v = typeof value === 'string' ? value.trim().toLowerCase() : '';
-	return v === 'leadzump' || v === 'cxzump' ? v : 'appbuilder';
+	return v === 'leadzump' || v === 'cxzump' || v === 'sitezump' ? v : 'appbuilder';
 }
 
 export interface AgentConfig {
@@ -185,6 +189,8 @@ export const AGENTS: Record<DraftAgentName, AgentConfig> = {
 	appbuilder: { endpoint: '/api/ai/appbuilder/chat', appCodeHeader: 'builder', title: 'Builder' },
 	leadzump: { endpoint: '/api/ai/leadzump/chat', appCodeHeader: 'draftApp', title: 'LeadZump' },
 	cxzump: { endpoint: '/api/ai/cxzump/chat', appCodeHeader: 'draftApp', title: 'CXZump' },
+	// Like AppBuilder: it admits the builder's own app and takes the site from app_code.
+	sitezump: { endpoint: '/api/ai/sitezump/chat', appCodeHeader: 'builder', title: 'SiteZump' },
 };
 
 /**
