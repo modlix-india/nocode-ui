@@ -1,6 +1,7 @@
 /**
  * ADZ-2716 (AdZump Dashboard Overview): a widget over a host source (the page holds the rows) drawn as the action
- * queue (top 5 by severity, pills, one 116 px button per row, All N recommendations), a table widget with a row
+ * queue (ADZ-2652: the tabs Blockers and AI Actions with no counts, the top 5 of each by severity, one 116 px
+ * button per row, All recommendations with no number), a table widget with a row
  * button that hands the row to the page, `widenTo`, and a host source that never calls the runner.
  */
 import React, { act } from 'react';
@@ -54,13 +55,46 @@ const rows = [
 	{ qt: 'A', attention: 'HIGH', attentionLabel: 'High', rank: 1, title: 'a4', cta: 'Apply' },
 ];
 
+// ADZ-2652: more than 5 of each kind, mixed severities, in no order
+const many = [
+	...['High', 'Critical', 'Opportunity', 'High', 'Critical', 'Housekeeping', 'High'].map(
+		(l, i) => ({
+			qt: 'B',
+			attention: l.toUpperCase(),
+			attentionLabel: l,
+			rank: { Critical: 0, High: 1, Opportunity: 2, Housekeeping: 3 }[l],
+			title: `B${i}`,
+			cta: 'Fix sync',
+		}),
+	),
+	...[
+		'Opportunity',
+		'High',
+		'High',
+		'Critical',
+		'Housekeeping',
+		'High',
+		'Critical',
+		'Opportunity',
+	].map((l, i) => ({
+		qt: 'A',
+		attention: l.toUpperCase(),
+		attentionLabel: l,
+		rank: { Critical: 0, High: 1, Opportunity: 2, Housekeeping: 3 }[l],
+		title: `A${i}`,
+		cta: 'Apply',
+	})),
+];
+
 describe('queueRows', () => {
-	test('the top 5 by severity: critical first, then high, a blocker before an AI action of its level', () => {
-		expect(queueRows(rows, 'ALL', 5).map(r => r.title)).toEqual(['b1', 'a2', 'a1', 'b2', 'a3']);
-	});
-	test('the pills keep one kind', () => {
+	test('each tab keeps one kind, most urgent first', () => {
 		expect(queueRows(rows, 'B', 5).map(r => r.title)).toEqual(['b1', 'b2', 'b3']);
+		expect(queueRows(rows, 'A', 5).map(r => r.title)).toEqual(['a2', 'a1', 'a3', 'a4']);
 		expect(queueRows(rows, 'A', 2).map(r => r.title)).toEqual(['a2', 'a1']);
+	});
+	test('ADZ-2652: the top 5 blockers and the top 5 AI actions by severity', () => {
+		expect(queueRows(many, 'B', 5).map(r => r.title)).toEqual(['B1', 'B4', 'B0', 'B3', 'B6']);
+		expect(queueRows(many, 'A', 5).map(r => r.title)).toEqual(['A3', 'A6', 'A1', 'A2', 'A5']);
 	});
 	test('the severity class', () => {
 		expect(severityClass('CRITICAL')).toBe('critical');
@@ -132,7 +166,7 @@ describe('a host source widget', () => {
 		jest.useRealTimers();
 	});
 
-	test('it draws the top 5 rows with a 116 px button each and never calls the runner', async () => {
+	test('ADZ-2652: two tabs with no counts, Blockers first, the top 5 of each, a 116 px button each, no runner', async () => {
 		const actions: any[] = [];
 		act(() =>
 			root.render(
@@ -145,7 +179,7 @@ describe('a host source widget', () => {
 					defaultId="actionQueue"
 					appDefault
 					dashboard={{ period: 'TODAY' }}
-					hostData={{ items: rows, nai: 74 }}
+					hostData={{ items: many, nai: 74 }}
 					onAction={a => actions.push(a)}
 				/>,
 			),
@@ -154,13 +188,15 @@ describe('a host source widget', () => {
 		expect(runs).toEqual([]);
 		const q = document.body.querySelector('._rpQ') as HTMLElement;
 		expect(q).toBeTruthy();
-		const titles = [...q.querySelectorAll('._rpQTitle')].map(e => e.textContent);
-		expect(titles).toEqual(['b1', 'a2', 'a1', 'b2', 'a3']);
+		const titles = () => [...q.querySelectorAll('._rpQTitle')].map(e => e.textContent);
+		const tabs = [...q.querySelectorAll('._rpQPill')] as HTMLButtonElement[];
+		expect(tabs.map(t => t.textContent)).toEqual(['Blockers', 'AI Actions']);
+		expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+		expect(titles()).toEqual(['B1', 'B4', 'B0', 'B3', 'B6']);
 		expect(q.querySelectorAll('._rpQBtn').length).toBe(5);
-		expect(q.textContent).toContain('All (77)');
-		expect(q.textContent).toContain('Blockers (3)');
-		expect(q.textContent).toContain('AI actions (74)');
-		expect(q.textContent).toContain('All 74 recommendations');
+		expect(q.querySelector('._rpQAll')?.textContent).toBe('All recommendations');
+		expect(q.querySelector('._rpQBar')?.textContent).not.toMatch(/[0-9]/);
+		expect(q.textContent).not.toContain('All (');
 		expect(q.querySelector('._rpQSev._critical')?.textContent).toBe('Critical');
 		// the toolbar is the widget's own
 		expect(
@@ -170,16 +206,44 @@ describe('a host source widget', () => {
 		act(() => {
 			(q.querySelectorAll('._rpQBtn')[0] as HTMLButtonElement).click();
 		});
-		expect(actions).toEqual([{ action: 'row', widget: 'actionQueue', row: rows[1] }]);
-		// the pill narrows the rows
+		expect(actions).toEqual([{ action: 'row', widget: 'actionQueue', row: many[1] }]);
+		// the AI Actions tab: the top 5 AI actions, and a row press hands that row to the page
+		act(() => tabs[1].click());
+		expect(titles()).toEqual(['A3', 'A6', 'A1', 'A2', 'A5']);
+		expect(q.querySelectorAll('._rpQBtn').length).toBe(5);
 		act(() => {
-			([...q.querySelectorAll('._rpQPill')][1] as HTMLButtonElement).click();
+			(q.querySelectorAll('._rpQBtn')[0] as HTMLButtonElement).click();
 		});
-		expect([...q.querySelectorAll('._rpQTitle')].map(e => e.textContent)).toEqual([
-			'b1',
-			'b2',
-			'b3',
-		]);
+		expect(actions[1]).toEqual({ action: 'row', widget: 'actionQueue', row: many[10] });
+		act(() => tabs[0].click());
+		expect(titles()).toEqual(['B1', 'B4', 'B0', 'B3', 'B6']);
+	});
+
+	test('ADZ-2652: with no blocker, AI Actions opens first; an empty tab says so', async () => {
+		const ai = many.filter(r => r.qt === 'A');
+		act(() =>
+			root.render(
+				<ReportWidgetView
+					transport={transport}
+					runFunction="X.reportRun"
+					catalog={catalog}
+					spec={dflt.spec}
+					name="Today's action queue"
+					defaultId="actionQueue"
+					appDefault
+					hostData={{ items: ai }}
+					onAction={() => undefined}
+				/>,
+			),
+		);
+		await flush();
+		const q = document.body.querySelector('._rpQ') as HTMLElement;
+		const tabs = [...q.querySelectorAll('._rpQPill')] as HTMLButtonElement[];
+		expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+		expect(q.querySelectorAll('._rpQRow').length).toBe(5);
+		act(() => tabs[0].click());
+		expect(q.querySelectorAll('._rpQRow').length).toBe(0);
+		expect(q.textContent).toContain('No blockers right now.');
 	});
 
 	test('Refresh asks the page, and an empty queue says so', async () => {
