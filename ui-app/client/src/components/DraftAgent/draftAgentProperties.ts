@@ -47,7 +47,7 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'Agent',
 		description:
-			"The agent's name. Live run: called at /api/ai/<name>/chat with this app's own sign-in, e.g. leadzump, appbuilder, adzump2; the agent must admit this app. Draft run: appbuilder, leadzump or cxzump; empty uses the app's draftAgent setting, then appbuilder.",
+			"The agent's name. Live run: called at /api/ai/<name>/chat with this app's own sign-in, e.g. leadzump, appbuilder, adzump2; the agent must admit this app. Draft run: appbuilder, leadzump, cxzump or sitezump; empty uses the app's draftAgent setting, then appbuilder.",
 		group: ComponentPropertyGroup.BASIC,
 	},
 	{
