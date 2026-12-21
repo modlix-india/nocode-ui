@@ -110,7 +110,9 @@ describe('rules', () => {
 			conditionToWords(
 				{
 					operator: 'AND',
-					conditions: [{ field: 'trigger.stage', operator: 'IN', value: ['Won', 'Lost'] }],
+					conditions: [
+						{ field: 'trigger.stage', operator: 'IN', value: ['Won', 'Lost'] },
+					],
 				},
 				[{ path: 'trigger.stage', label: 'Stage' }],
 			),
@@ -164,7 +166,9 @@ describe('times (LZT-3048)', () => {
 
 	it('checks a time condition as times, not as numbers or text', () => {
 		expect(conditionProblem('GREATER_THAN', String(secs), undefined, 'datetime')).toBe('');
-		expect(conditionProblem('GREATER_THAN', 'abc', undefined, 'datetime')).toMatch(/date and time/);
+		expect(conditionProblem('GREATER_THAN', 'abc', undefined, 'datetime')).toMatch(
+			/date and time/,
+		);
 		expect(conditionProblem('BETWEEN', secs, secs + 60, 'datetime')).toBe('');
 		expect(conditionProblem('BETWEEN', secs + 60, secs, 'datetime')).toMatch(/above/);
 		// an older "is between" saved as ISO text against seconds still orders as times
@@ -182,9 +186,9 @@ describe('times (LZT-3048)', () => {
 	it('words a time condition with its date, never its seconds', () => {
 		const vars = [{ path: 'steps.look.readTime', label: 'Read at', type: 'DATETIME' }];
 		const w = (c: any) => conditionToWords({ operator: 'AND', conditions: [c] }, vars);
-		expect(w({ field: 'steps.look.readTime', operator: 'GREATER_THAN', value: String(secs) })).toBe(
-			'Read at is after 9 Dec 2026, 5:40 PM',
-		);
+		expect(
+			w({ field: 'steps.look.readTime', operator: 'GREATER_THAN', value: String(secs) }),
+		).toBe('Read at is after 9 Dec 2026, 5:40 PM');
 		expect(w({ field: 'steps.look.readTime', operator: 'LESS_THAN_EQUAL', value: secs })).toBe(
 			'Read at is on or before 9 Dec 2026, 5:40 PM',
 		);
@@ -192,11 +196,16 @@ describe('times (LZT-3048)', () => {
 			'Read at is 9 Dec 2026, 5:40 PM',
 		);
 		expect(
-			w({ field: 'steps.look.readTime', operator: 'BETWEEN', value: secs, toValue: secs + 3600 }),
+			w({
+				field: 'steps.look.readTime',
+				operator: 'BETWEEN',
+				value: secs,
+				toValue: secs + 3600,
+			}),
 		).toBe('Read at is between 9 Dec 2026, 5:40 PM and 9 Dec 2026, 6:40 PM');
-		expect(w({ field: 'steps.look.readTime', operator: 'GREATER_THAN', value: '{{trigger.at}}' })).toBe(
-			'Read at is after trigger.at',
-		);
+		expect(
+			w({ field: 'steps.look.readTime', operator: 'GREATER_THAN', value: '{{trigger.at}}' }),
+		).toBe('Read at is after trigger.at');
 	});
 });
 
@@ -225,7 +234,12 @@ describe('the condition row', () => {
 	const render = (value: ConditionGroup, onChange: jest.Mock) =>
 		act(async () => {
 			root.render(
-				<ConditionBuilder label="Only when" value={value} vars={vars} onChange={onChange} />,
+				<ConditionBuilder
+					label="Only when"
+					value={value}
+					vars={vars}
+					onChange={onChange}
+				/>,
 			);
 		});
 	const g = (c: any): ConditionGroup => ({ operator: 'AND', conditions: [c] });
@@ -259,7 +273,12 @@ describe('the condition row', () => {
 	it('"is between" shows two boxes of the field type and checks their order', async () => {
 		const onChange = jest.fn();
 		await render(
-			g({ field: 'trigger.createdOn', operator: 'BETWEEN', value: '2026-11-30', toValue: '2026-11-01' }),
+			g({
+				field: 'trigger.createdOn',
+				operator: 'BETWEEN',
+				value: '2026-11-30',
+				toValue: '2026-11-01',
+			}),
 			onChange,
 		);
 		expect(input('Condition 1: from').type).toBe('date');
@@ -276,25 +295,31 @@ describe('the condition row', () => {
 
 	it('"is between" says which end each box is', async () => {
 		const onChange = jest.fn();
-		await render(g({ field: 'trigger.amount', operator: 'BETWEEN', value: '', toValue: '' }), onChange);
+		await render(
+			g({ field: 'trigger.amount', operator: 'BETWEEN', value: '', toValue: '' }),
+			onChange,
+		);
 		expect(input('Condition 1: from').placeholder).toBe('From');
 		expect(input('Condition 1: up to').placeholder).toBe('Up to');
-		await render(g({ field: 'trigger.name', operator: 'BETWEEN', value: '', toValue: '' }), onChange);
+		await render(
+			g({ field: 'trigger.name', operator: 'BETWEEN', value: '', toValue: '' }),
+			onChange,
+		);
 		expect(input('Condition 1: from').placeholder).toBe('From');
 		expect(input('Condition 1: up to').placeholder).toBe('Up to');
 		expect(host.querySelectorAll('._afRangeLabel').length).toBe(0);
 		// Date boxes ignore a placeholder, so the end is written beside each box.
-		await render(g({ field: 'trigger.createdOn', operator: 'BETWEEN', value: '', toValue: '' }), onChange);
+		await render(
+			g({ field: 'trigger.createdOn', operator: 'BETWEEN', value: '', toValue: '' }),
+			onChange,
+		);
 		const labels = Array.from(host.querySelectorAll('._afRangeLabel')).map(e => e.textContent);
 		expect(labels).toEqual(['From', 'Up to']);
 	});
 
 	it('"is one of" is a list: chips for stored values, Enter and commas add, x removes', async () => {
 		const onChange = jest.fn();
-		await render(
-			g({ field: 'trigger.name', operator: 'IN', value: '66, 67' }),
-			onChange,
-		);
+		await render(g({ field: 'trigger.name', operator: 'IN', value: '66, 67' }), onChange);
 		const chips = host.querySelectorAll('._afChip');
 		expect(chips.length).toBe(2);
 		await type(input('Condition 1: values: add'), 'a, b');
@@ -313,7 +338,9 @@ describe('the condition row', () => {
 	it('changing the comparison to "is one of" and back carries the value', async () => {
 		const onChange = jest.fn();
 		await render(g({ field: 'trigger.name', operator: 'EQUALS', value: 'Won' }), onChange);
-		const sel = host.querySelector('[aria-label="Condition 1: comparison"]') as HTMLSelectElement;
+		const sel = host.querySelector(
+			'[aria-label="Condition 1: comparison"]',
+		) as HTMLSelectElement;
 		await act(async () => {
 			const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
 			set.call(sel, 'IN');
@@ -330,17 +357,21 @@ describe('the condition row', () => {
 		const secs = Math.floor(at.getTime() / 1000);
 		const field = 'steps.look.readTime';
 
-		it.each(['EQUALS', 'NOT_EQUALS', 'GREATER_THAN', 'GREATER_THAN_EQUAL', 'LESS_THAN', 'LESS_THAN_EQUAL'])(
-			'%s shows a date and time picker and keeps epoch seconds',
-			async op => {
-				const onChange = jest.fn();
-				await render(g({ field, operator: op, value: '' }), onChange);
-				const box = input('Condition 1: value');
-				expect(box.type).toBe('datetime-local');
-				await type(box, '2026-12-09T17:40');
-				expect(onChange.mock.calls.at(-1)![0].conditions[0].value).toBe(secs);
-			},
-		);
+		it.each([
+			'EQUALS',
+			'NOT_EQUALS',
+			'GREATER_THAN',
+			'GREATER_THAN_EQUAL',
+			'LESS_THAN',
+			'LESS_THAN_EQUAL',
+		])('%s shows a date and time picker and keeps epoch seconds', async op => {
+			const onChange = jest.fn();
+			await render(g({ field, operator: op, value: '' }), onChange);
+			const box = input('Condition 1: value');
+			expect(box.type).toBe('datetime-local');
+			await type(box, '2026-12-09T17:40');
+			expect(onChange.mock.calls.at(-1)![0].conditions[0].value).toBe(secs);
+		});
 
 		it('opens a saved number of seconds as its date, without changing it', async () => {
 			const onChange = jest.fn();
@@ -367,7 +398,9 @@ describe('the condition row', () => {
 
 		it('reads the comparisons as before and after', async () => {
 			await render(g({ field, operator: 'GREATER_THAN', value: '' }), jest.fn());
-			const sel = host.querySelector('[aria-label="Condition 1: comparison"]') as HTMLSelectElement;
+			const sel = host.querySelector(
+				'[aria-label="Condition 1: comparison"]',
+			) as HTMLSelectElement;
 			const words = Array.from(sel.options).map(o => o.textContent);
 			expect(words).toContain('is after');
 			expect(words).toContain('is before');
@@ -375,15 +408,64 @@ describe('the condition row', () => {
 		});
 
 		it('leaves a reference in a text box', async () => {
-			await render(g({ field, operator: 'GREATER_THAN', value: '{{trigger.at}}' }), jest.fn());
+			await render(
+				g({ field, operator: 'GREATER_THAN', value: '{{trigger.at}}' }),
+				jest.fn(),
+			);
 			expect(input('Condition 1: value').type).toBe('text');
 			expect(input('Condition 1: value').value).toBe('{{trigger.at}}');
 		});
 	});
 
+	describe('on a date field (LZT-3110)', () => {
+		const field = 'trigger.createdOn';
+		const day = Date.UTC(2026, 11, 9) / 1000;
+
+		it.each(['EQUALS', 'GREATER_THAN', 'LESS_THAN'])(
+			'%s shows a date picker and keeps the day as its midnight in UTC',
+			async op => {
+				const onChange = jest.fn();
+				await render(g({ field, operator: op, value: '' }), onChange);
+				const box = input('Condition 1: value');
+				expect(box.type).toBe('date');
+				await type(box, '2026-12-09');
+				expect(onChange.mock.calls.at(-1)![0].conditions[0].value).toBe(day);
+			},
+		);
+
+		it('"is between" saves both days as seconds and shows them again when reopened', async () => {
+			const onChange = jest.fn();
+			await render(g({ field, operator: 'BETWEEN', value: '', toValue: '' }), onChange);
+			await type(input('Condition 1: from'), '2026-12-09');
+			expect(onChange.mock.calls.at(-1)![0].conditions[0].value).toBe(day);
+			await render(g({ field, operator: 'BETWEEN', value: day, toValue: '' }), onChange);
+			await type(input('Condition 1: up to'), '2026-12-16');
+			const saved = onChange.mock.calls.at(-1)![0].conditions[0];
+			expect(saved).toMatchObject({ value: day, toValue: day + 7 * 86400 });
+			onChange.mockClear();
+			await render(g(saved), onChange);
+			expect(input('Condition 1: from').value).toBe('2026-12-09');
+			expect(input('Condition 1: up to').value).toBe('2026-12-16');
+			expect(host.textContent).not.toContain('both ends');
+			expect(onChange).not.toHaveBeenCalled();
+		});
+
+		it('keeps number boxes for a number field', async () => {
+			await render(
+				g({ field: 'trigger.amount', operator: 'BETWEEN', value: '', toValue: '' }),
+				jest.fn(),
+			);
+			expect(input('Condition 1: from').type).toBe('text');
+			expect(input('Condition 1: up to').getAttribute('inputmode')).toBe('decimal');
+		});
+	});
+
 	it('"is like" and "contains" take text with a hint about %', async () => {
 		const onChange = jest.fn();
-		await render(g({ field: 'trigger.name', operator: 'STRING_LOOSE_EQUAL', value: 'ash%' }), onChange);
+		await render(
+			g({ field: 'trigger.name', operator: 'STRING_LOOSE_EQUAL', value: 'ash%' }),
+			onChange,
+		);
 		expect(input('Condition 1: value').placeholder).toMatch(/%/);
 		expect(host.textContent).not.toContain('Enter some text');
 	});
