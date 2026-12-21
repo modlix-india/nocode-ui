@@ -204,6 +204,8 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	// ADZ-2651: an unedited app default may carry modes (pills that switch the chart in place).
 	const dflt = props.appDefault ? catalogDefaultOf(catalog, props.defaultId) : undefined;
 	const modes = dflt?.modes?.length ? dflt.modes : undefined;
+	// ADZ-2653: a button at the right end of the modes row (it replaces the source's "View all").
+	const modesAction = modes && dflt?.modesAction?.label ? dflt.modesAction : undefined;
 	const [modeId, setModeId] = useState<string | undefined>(undefined);
 	const mode = modes?.find(m => m.id === modeId) ?? modes?.[0];
 	const spec = mode ? mode.spec : props.spec;
@@ -512,7 +514,10 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		: undefined;
 	// "View all" belongs under a list of rows (the old dashboard's lists), not under a chart.
 	const moreHref =
-		source?.moreLink?.path && (view.type === 'TABLE' || view.type === 'LIST') && !style.queue
+		source?.moreLink?.path &&
+		(view.type === 'TABLE' || view.type === 'LIST') &&
+		!style.queue &&
+		!modesAction
 			? fillLink(source.moreLink.path, linkCtx)
 			: undefined;
 	const countLink = countLinkOf(catalog, spec, props.defaultId);
@@ -589,6 +594,22 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	};
 
 	const title = props.name || view.title || 'Report';
+	const modesEl = modes ? (
+		<div className="_rpModes" role="tablist" aria-label={`${title} view`}>
+			{modes.map(m => (
+				<button
+					key={m.id}
+					type="button"
+					role="tab"
+					aria-selected={m.id === mode?.id}
+					className={`_rpMode${m.id === mode?.id ? ' _on' : ''}`}
+					onClick={() => setModeId(m.id)}
+				>
+					{m.label}
+				</button>
+			))}
+		</div>
+	) : null;
 	const helpText = useMemo(() => helpParagraphs(props.help), [props.help]);
 	// The crumbs name the level the widget started at, so they read the spec before the drill.
 	const crumbs = drillCrumbs({ ...spec, view: baseView }, steps, catalog);
@@ -1135,22 +1156,36 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						</div>
 					</div>
 					{descLine ? <div className="_rpDesc">{descLine}</div> : null}
-					{modes ? (
-						<div className="_rpModes" role="tablist" aria-label={`${title} view`}>
-							{modes.map(m => (
-								<button
-									key={m.id}
-									type="button"
-									role="tab"
-									aria-selected={m.id === mode?.id}
-									className={`_rpMode${m.id === mode?.id ? ' _on' : ''}`}
-									onClick={() => setModeId(m.id)}
-								>
-									{m.label}
-								</button>
-							))}
+					{modes && modesAction ? (
+						<div className="_rpModeRow">
+							{modesEl}
+							<button
+								type="button"
+								className="_rpLinkBtn _rpModeAct"
+								title={modesAction.label}
+								aria-label={modesAction.label}
+								onClick={e =>
+									props.onAction
+										? props.onAction({
+												action: 'all',
+												widget: props.defaultId ?? title,
+												href: modesAction.path,
+											})
+										: modesAction.path
+											? navigate(
+													fillLink(modesAction.path, linkCtx),
+													e.metaKey || e.ctrlKey,
+												)
+											: undefined
+								}
+							>
+								<span className="_rpModeActL">{modesAction.label}</span>
+								<Icon name="fa-arrow-right" />
+							</button>
 						</div>
-					) : null}
+					) : (
+						modesEl
+					)}
 					<div className="_rpSub">
 						{crumbs.length ? (
 							<nav className="_rpCrumbs" aria-label="Drill path">
