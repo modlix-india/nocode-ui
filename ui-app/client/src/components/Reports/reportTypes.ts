@@ -491,6 +491,14 @@ export interface CatalogSource {
 	/** ADZ-2716: a TABLE shows the muted value of another column under a column's value: `{name: 'sub'}`. */
 	stack?: Record<string, string>;
 	/**
+	 * ADZ-2744: a text column whose first row is the line under the widget's title, in place of the
+	 * default's fixed subtitle (which stays while there are no rows). The source then says itself which days
+	 * it covers, so the footer and the exports leave out the period's own label.
+	 */
+	noteColumn?: string;
+	/** ADZ-2744: a chart over this source leaves out a series with no value in any row (0 is a value). */
+	dropEmptySeries?: boolean;
+	/**
 	 * ADZ-2716: the PAGE holds this source's rows (the Dashboard component's `hostData`, rows at
 	 * `hostData.items`), loaded by the page's own events, so the widget never calls the runner. The
 	 * page owns what its buttons open (the Dashboard component's `onAction`). Never offered as report data.

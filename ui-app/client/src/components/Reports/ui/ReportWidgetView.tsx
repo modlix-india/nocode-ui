@@ -209,7 +209,6 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const [modeId, setModeId] = useState<string | undefined>(undefined);
 	const mode = modes?.find(m => m.id === modeId) ?? modes?.[0];
 	const spec = mode ? mode.spec : props.spec;
-	const descLine = mode?.subtitle ?? dflt?.subtitle;
 	const widen =
 		!!dflt?.overTime &&
 		(props.dashboard?.period === 'TODAY' || props.dashboard?.period === 'YESTERDAY');
@@ -467,6 +466,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 				compact,
 				zoom: zoomable,
 				compareLabel: hasCompare ? compareLabel : undefined,
+				dropEmptySeries: source?.dropEmptySeries,
 			}),
 			theme,
 		);
@@ -481,6 +481,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		zoomable,
 		hasCompare,
 		compareLabel,
+		source?.dropEmptySeries,
 	]);
 	useEffect(() => setZoomed(false), [config]);
 
@@ -613,8 +614,13 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const helpText = useMemo(() => helpParagraphs(props.help), [props.help]);
 	// The crumbs name the level the widget started at, so they read the spec before the drill.
 	const crumbs = drillCrumbs({ ...spec, view: baseView }, steps, catalog);
+	// ADZ-2744: a source with a note column words the line under the title itself, its days included.
+	const noted = !!source?.noteColumn;
+	const note = noted ? String(out?.rows?.[0]?.[source!.noteColumn!] ?? '').trim() : '';
+	const descLine = note || (mode?.subtitle ?? dflt?.subtitle);
+	const periodLabel = noted ? undefined : out?.period?.label;
 	const subtitle = [
-		out?.period?.label,
+		noted ? note : periodLabel,
 		hasCompare && compareLabel ? `compared with ${compareLabel.toLowerCase()}` : '',
 		...session.map(f => f.label ?? f.field),
 		...(props.cross ?? [])
@@ -1220,7 +1226,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						))}
 						<span className="_rpMuted">
 							{[
-								out?.period?.label,
+								periodLabel,
 								updatedLabel(out?.refreshedAt),
 								eff.skipped.length ? `Not applied: ${eff.skipped.join(', ')}` : '',
 							]

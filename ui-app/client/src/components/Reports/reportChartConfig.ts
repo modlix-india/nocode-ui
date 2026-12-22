@@ -51,6 +51,8 @@ export interface ChartBuildOptions {
 	zoom?: boolean;
 	/** The run compared periods: draw `<m>_cmp` as a ghost series named with this label. */
 	compareLabel?: string;
+	/** ADZ-2744: leave out a series with no value in any row (the source's `dropEmptySeries`). */
+	dropEmptySeries?: boolean;
 }
 
 export function withAlpha(color: string, alpha: number): string {
@@ -553,6 +555,10 @@ export function buildChartConfig(
 			);
 		}
 	}
+
+	// After the colours are given, so the series that stay keep theirs.
+	if (opts?.dropEmptySeries && !radial && t !== 'SCATTER' && t !== 'WATERFALL')
+		datasets = datasets.filter(d => d.data.some((v: any) => v !== null && v !== undefined));
 
 	if (opts?.compareLabel && !radial && t !== 'SCATTER' && t !== 'WATERFALL')
 		datasets.push(...ghostDatasets(datasets, series, opts.compareLabel, labels.length));
