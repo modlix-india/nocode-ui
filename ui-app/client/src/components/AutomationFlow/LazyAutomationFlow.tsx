@@ -19,6 +19,7 @@ import { AutomationDoc, AutomationRun, Catalog, CheckReport } from './automation
 import { FlowEditorPanel } from './FlowEditorPanel';
 import { FlowMode, FlowView } from './FlowView';
 import { withTriggerPaths } from './triggerPaths';
+import { dropOtherRows } from './editOps';
 
 /**
  * The page component: reads the document, catalog, run, check report and
@@ -122,8 +123,13 @@ export default function LazyAutomationFlow(props: Readonly<ComponentProps>) {
 	const shownCatalog = catalogPath ? catalog : ownCatalog;
 
 	// A condition saved with a bare field name (`stage` for `trigger.stage`) is
-	// read with its prefix, so it shows its label and choices (LZT-3031).
-	const doc = useMemo(() => withTriggerPaths(rawDoc, shownCatalog), [rawDoc, shownCatalog]);
+	// read with its prefix, so it shows its label and choices (LZT-3031). A question's
+	// retired "Other answer" row is dropped (LZT-3077); both go back to the page once
+	// while editing (below), so the next save writes them.
+	const doc = useMemo(
+		() => dropOtherRows(withTriggerPaths(rawDoc, shownCatalog)),
+		[rawDoc, shownCatalog],
+	);
 
 	// Likewise the check: with no report bound, an edited flow is checked by the
 	// server a moment after the last change, and its cards are badged.

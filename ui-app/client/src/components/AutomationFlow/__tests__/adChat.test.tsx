@@ -1,6 +1,6 @@
 /**
- * The WhatsApp ad chat in the editor (LZT-3077, LZT-3078, LZT-3080, LZT-3081, LZT-3082): the "Other answer"
- * row under a question's buttons, "No answer after" on the question, "Finish after" on the trigger, the lead
+ * The WhatsApp ad chat in the editor (LZT-3077, LZT-3078, LZT-3080, LZT-3081, LZT-3082): no "Other answer"
+ * row under a question's buttons (retired 22 Dec; a saved one is dropped on opening), "No answer after" on the question, "Finish after" on the trigger, the lead
  * stage picked from the automation's own counting stages, and how a run shows a reminder, a held run and how
  * a chat ended.
  */
@@ -18,7 +18,7 @@ jest.mock('../../../context/StoreContext', () => ({
 }));
 
 import { AutomationDoc, Catalog } from '../automationTypes';
-import { rowsFromOptions, setAskRows } from '../editOps';
+import { dropOtherRows, rowsFromOptions } from '../editOps';
 import { FlowEditorPanel } from '../FlowEditorPanel';
 import { runView, runWords, cardRun, endedWords } from '../runState';
 import { cardPlainText, triggerCard } from '../sentences';
@@ -67,7 +67,7 @@ const catalog: Catalog = {
 				rowsFrom: 'messageTemplateId',
 				remind: 'LeadZumpV2.autoAskRemind',
 				remindAfter: 'PT30M',
-				other: true,
+				other: true, // an old catalog still saying so: ignored (LZT-3077, 22 Dec)
 			},
 		},
 	],
@@ -109,30 +109,62 @@ const chat = (extra: any = {}): AutomationDoc =>
 		],
 	}) as any;
 
-describe('the Other answer row (LZT-3077)', () => {
-	it('comes under the buttons when the action offers it, never on a typed question', () => {
+describe('no Other answer row (LZT-3077, retired 22 Dec)', () => {
+	it('a question with buttons gets one row per button and nothing more; a typed one gets Any answer', () => {
 		const opts = [
 			{ label: 'Saturday', value: 0 },
 			{ label: 'Sunday', value: 1 },
 		];
-		expect(rowsFromOptions(opts, true).map(r => r.id)).toEqual(['b0', 'b1', 'other']);
-		expect(rowsFromOptions(opts, true)[2]).toEqual({
-			id: 'other',
-			text: 'Other answer',
-			other: true,
-		});
 		expect(rowsFromOptions(opts).map(r => r.id)).toEqual(['b0', 'b1']);
-		expect(rowsFromOptions([], true).map(r => r.id)).toEqual(['any']);
+		expect(rowsFromOptions([]).map(r => r.id)).toEqual(['any']);
 	});
-	it('gets its own lane, going on to the next step', () => {
+	it('a saved Other answer row is dropped quietly, with its link; shared steps stay', () => {
+		const out = dropOtherRows(chat())!;
+		expect(out.nodes!.q.rows!.map(r => r.id)).toEqual(['b0', 'b1']);
+		expect(out.transitions).toEqual([
+			{ from: 'q', to: 'e', branch: 'b0' },
+			{ from: 'q', to: 'e', branch: 'b1' },
+		]);
+		expect(out.nodes!.e).toEqual({ type: 'END' });
+		expect(out.nodes!.q.stage).toEqual({ id: 'stg_day', name: 'Visit day', counts: true });
+	});
+	it('the steps only the Other answer lane reached go with it, up to where the lanes meet', () => {
 		const d = {
 			trigger: { key: 'LZ_WA_AD_CHAT' },
 			start: 'q',
-			nodes: { q: { type: 'ASK' }, n: { type: 'END' } },
-			transitions: [{ from: 'q', to: 'n', branch: 'next' }],
+			nodes: {
+				q: {
+					type: 'ASK',
+					rows: [
+						{ id: 'b0', index: 0, text: 'Yes' },
+						{ id: 'other', text: 'Other answer', other: true },
+					],
+				},
+				o1: { type: 'ACTION', action: 'x' },
+				o2: { type: 'ACTION', action: 'y' },
+				n: { type: 'END' },
+			},
+			transitions: [
+				{ from: 'q', to: 'n', branch: 'next' },
+				{ from: 'q', to: 'n', branch: 'b0' },
+				{ from: 'q', to: 'o1', branch: 'other' },
+				{ from: 'o1', to: 'o2' },
+				{ from: 'o2', to: 'n' },
+			],
 		} as any;
-		const out = setAskRows(d, 'q', rowsFromOptions([{ label: 'Yes', value: 0 }], true));
-		expect(out.transitions).toContainEqual({ from: 'q', to: 'n', branch: 'other' });
+		const out = dropOtherRows(d)!;
+		expect(Object.keys(out.nodes!).sort()).toEqual(['n', 'q']);
+		expect(out.transitions).toEqual([
+			{ from: 'q', to: 'n', branch: 'next' },
+			{ from: 'q', to: 'n', branch: 'b0' },
+		]);
+	});
+	it('a document with no Other answer row comes back as the same object', () => {
+		const d = chat();
+		d.nodes!.q.rows = d.nodes!.q.rows!.filter(r => r.id !== 'other');
+		d.transitions = d.transitions!.filter(t => t.branch !== 'other');
+		expect(dropOtherRows(d)).toBe(d);
+		expect(dropOtherRows(undefined)).toBeUndefined();
 	});
 });
 
@@ -240,14 +272,15 @@ describe('the panels', () => {
 			);
 		});
 
-	it('the question shows its Other answer row and "No answer after", 30 minutes by default', async () => {
+	it('the question shows only its buttons (never Other answer) and "No answer after", 30 minutes by default', async () => {
 		const onChange = jest.fn();
 		await render(chat(), 'q', onChange);
 		await flush();
 		const rows = Array.from(host.querySelectorAll('._afAskRow ._afAskRowText')).map(
 			e => e.textContent,
 		);
-		expect(rows).toEqual(['Saturday', 'Sunday', 'Other answer']);
+		expect(rows).toEqual(['Saturday', 'Sunday']);
+		expect(host.textContent).not.toContain('Other answer');
 		const field = fieldOf('No answer after')!;
 		expect((field.querySelector('input') as HTMLInputElement).value).toBe('30');
 		expect((field.querySelector('select') as HTMLSelectElement).value).toBe('minutes');

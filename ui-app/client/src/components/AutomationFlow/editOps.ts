@@ -1,7 +1,6 @@
 import {
 	ANY_ROW,
 	OTHER_ROW,
-	OTHER_ROW_LABEL,
 	ASK_NEXT_BRANCH,
 	AskRow,
 	AutomationDoc,
@@ -514,17 +513,47 @@ export function stagesOf(
 }
 
 /** The rows for a message's options (`[{label, value: index}]`); none means a typed question. */
-export function rowsFromOptions(
-	opts: Array<{ label: string; value: any }>,
-	other = false,
-): AskRow[] {
+export function rowsFromOptions(opts: Array<{ label: string; value: any }>): AskRow[] {
 	if (!opts.length) return [{ id: ANY_ROW, text: 'Any answer', any: true }];
-	const rows: AskRow[] = opts.map((o, i) => {
+	return opts.map((o, i) => {
 		const n = Number(o.value);
 		const index = Number.isFinite(n) ? n : i;
 		return { id: `b${index}`, index, text: String(o.label) };
 	});
-	// LZT-3077: under the buttons, the row of a real answer that fits none of them.
-	if (other) rows.push({ id: OTHER_ROW, text: OTHER_ROW_LABEL, other: true });
-	return rows;
+}
+
+/** A row of the retired "Other answer" kind (LZT-3077 round 1). */
+const isOtherRow = (r: AskRow | undefined) => !!r && (r.other === true || r.id === OTHER_ROW);
+
+/**
+ * LZT-3077 (22 Dec): the "Other answer" row is retired; nothing is read as one any more. A saved
+ * automation that still has it loses it quietly: the row, its link out of the question, and the steps
+ * only that lane reaches (they could never run). A step another path also reaches stays. Answers the
+ * same document when there is nothing to drop, so opening an automation changes nothing else.
+ */
+export function dropOtherRows(doc: AutomationDoc | undefined): AutomationDoc | undefined {
+	const has = Object.values(doc?.nodes ?? {}).some(
+		n => n?.type === 'ASK' && (n.rows ?? []).some(isOtherRow),
+	);
+	if (!doc || !has) return doc;
+	const d = cloneDoc(doc);
+	for (const [key, node] of Object.entries(d.nodes!)) {
+		if (node?.type !== 'ASK' || !(node.rows ?? []).some(isOtherRow)) continue;
+		const ids = new Set((node.rows ?? []).filter(isOtherRow).map(r => r.id));
+		const next = askNextOf(d.transitions!, key);
+		const starts = d
+			.transitions!.filter(t => t.from === key && !!t.branch && ids.has(t.branch))
+			.map(t => t.to);
+		d.transitions = d.transitions!.filter(
+			t => !(t.from === key && !!t.branch && ids.has(t.branch)),
+		);
+		d.nodes![key] = { ...node, rows: (node.rows ?? []).filter(r => !isOtherRow(r)) };
+		for (const s of starts) {
+			const gone = laneOnly(d, s, next);
+			if (d.start === s || d.transitions!.some(t => t.to === s && !gone.has(t.from)))
+				continue;
+			dropSteps(d, gone);
+		}
+	}
+	return d;
 }
