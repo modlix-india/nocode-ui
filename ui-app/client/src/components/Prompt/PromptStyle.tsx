@@ -1022,6 +1022,16 @@ export default function PromptStyle({
 			margin-bottom: 4px;
 		}
 
+		/* A link in a chat reply (ADZ-2791) had no colour of its own and showed the browser's
+		   dark blue, unreadable on a dark theme. As the craft card links (ADZ-1225): the text
+		   colour, marked by its underline. */
+		${PREFIX} ._assistantContent a,
+		${PREFIX} ._assistantContent a:visited {
+			color: inherit;
+			text-decoration: underline;
+			text-underline-offset: 2px;
+		}
+
 		/* ─── Thinking block ─── */
 		${PREFIX} ._thinkingBlock {
 			/* Never wider than the chat column: as a flex-start item it sizes to its
@@ -1401,27 +1411,42 @@ export default function PromptStyle({
 		/* Step card surfaces use the slots that flip in a dark theme. The agent card's own
 		   background, border and check colours come from style properties whose defaults are
 		   light, so in a dark theme that sets none of them the card was white with light text;
-		   the extra class lifts these rules over those. */
+		   the extra class lifts these rules over those. The sub-agent card (_spanCard, for
+		   example Audience Targeting) shares them: it was white in a dark theme (ADZ-2791). */
 		${PREFIX} ._agentCard._stepCard,
-		${PREFIX} ._agentCard._stepCard._done {
+		${PREFIX} ._agentCard._stepCard._done,
+		${PREFIX} ._agentCard._spanCard,
+		${PREFIX} ._agentCard._spanCard._done {
 			background: ${t('colorSeven', '#fff')};
 			border-color: ${t('borderColorNine', '#ececec')};
 		}
 
-		${PREFIX} ._agentCard._stepCard ._agentCardCheck {
+		${PREFIX} ._agentCard._stepCard ._agentCardCheck,
+		${PREFIX} ._agentCard._spanCard ._agentCardCheck {
 			background: ${t('promptFontColor', '#1a1a1a')};
 			color: ${t('colorSeven', '#fff')};
 		}
 
-		${PREFIX} ._agentCard._stepCard ._agentCardTime {
+		${PREFIX} ._agentCard._stepCard ._agentCardTime,
+		${PREFIX} ._agentCard._spanCard ._agentCardTime {
 			background: ${t('surfaceColorTwo', '#f4f3ee')};
 			color: ${t('promptTertiaryFontColor', '#8c8a80')};
 			border-color: ${t('borderColorNine', '#e6e5df')};
 		}
 
 		${PREFIX} ._agentCard._stepCard ._statusDot._running,
-		${PREFIX} ._agentCard._stepCard ._statusDot._success {
+		${PREFIX} ._agentCard._stepCard ._statusDot._success,
+		${PREFIX} ._agentCard._spanCard ._statusDot._running,
+		${PREFIX} ._agentCard._spanCard ._statusDot._success {
 			background: ${t('promptFontColor', '#1a1a1a')};
+		}
+
+		${PREFIX} ._agentCard._spanCard ._agentCardSpin {
+			border-top-color: ${t('promptFontColor', '#1a1a1a')};
+		}
+
+		${PREFIX} ._agentCard._spanCard ._agentThink {
+			border-left-color: ${t('borderColorNine', '#e2e1db')};
 		}
 
 		${PREFIX} ._agentCard._stepCard ._agentCardCheck._failed {
