@@ -1,8 +1,8 @@
 import React, { CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import {
 	ANY_ROW_LABEL,
+	OTHER_ROW,
 	DEFAULT_REMIND_AFTER,
-	OTHER_ROW_LABEL,
 	AskRow,
 	AutomationDoc,
 	AutomationNode,
@@ -1289,7 +1289,9 @@ function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 		appCode,
 		hasMessage ? { [msgParam]: message } : undefined,
 	);
-	const fresh = loaded ? rowsFromOptions(base, !!act?.ask?.other) : undefined;
+	const fresh = loaded ? rowsFromOptions(base) : undefined;
+	// LZT-3077: a retired "Other answer" row (dropped when the automation is opened) is never shown.
+	const rows = (node.rows ?? []).filter(r => !r.other && r.id !== OTHER_ROW);
 	// LZT-3078: "No answer after", when the question has a reminder.
 	const remind = node.reply?.remind ?? act?.ask?.remind;
 	const remindDefault = node.reply?.remindAfter ?? act?.ask?.remindAfter ?? DEFAULT_REMIND_AFTER;
@@ -1297,14 +1299,14 @@ function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 	// otherwise (the message's buttons changed since) only when asked, so a failed read never drops lanes.
 	const shownMessage = useRef(message);
 	const changedHere = shownMessage.current !== message;
-	const differs = !!fresh && !sameRows(node.rows, fresh);
+	const differs = !!fresh && !sameRows(rows, fresh);
 	useEffect(() => {
 		if (!fresh) return;
 		if (!differs) {
 			shownMessage.current = message;
 			return;
 		}
-		if (!(node.rows ?? []).length || changedHere) {
+		if (!rows.length || changedHere) {
 			shownMessage.current = message;
 			onChange(setAskRows(doc, nodeKey, fresh));
 		}
@@ -1341,11 +1343,11 @@ function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 			<div className="_afField" role="group" aria-label="Answers">
 				<span className="_afFieldLabel">Answers</span>
 				{!hasMessage && <span className="_afHint">Choose the message first.</span>}
-				{hasMessage && !(node.rows ?? []).length && (
+				{hasMessage && !rows.length && (
 					<span className="_afHint">Reading the message's buttons…</span>
 				)}
-				{(node.rows ?? []).map(r => {
-					const label = r.any ? ANY_ROW_LABEL : r.other ? OTHER_ROW_LABEL : r.text;
+				{rows.map(r => {
+					const label = r.any ? ANY_ROW_LABEL : r.text;
 					return (
 						<div
 							key={r.id}
@@ -1375,7 +1377,7 @@ function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 						</div>
 					);
 				})}
-				{differs && !!(node.rows ?? []).length && !changedHere && (
+				{differs && !!rows.length && !changedHere && (
 					<button
 						type="button"
 						className="_afLinkButton"
@@ -1388,8 +1390,6 @@ function AskPanel({ doc, catalog, nodeKey, appCode, onChange }: PanelProps) {
 					<span className="_afHint">
 						The answers come from the message's quick reply buttons. Steps added under
 						an answer run when the lead gives it.
-						{(node.rows ?? []).some(r => r.other) &&
-							' Other answer takes a real answer that fits no button, as typed.'}
 					</span>
 				)}
 			</div>

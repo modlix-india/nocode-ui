@@ -91,7 +91,7 @@ export interface AskReply {
 	onFailed?: string;
 	/** LZT-3077: the action run the first time a reply is not an answer. */
 	notAnswer?: string;
-	/** LZT-3077: a question with buttons gets the "Other answer" row. */
+	/** LZT-3077 round 1, retired 22 Dec: a question with buttons got the "Other answer" row. Ignored. */
 	other?: boolean;
 }
 
@@ -109,7 +109,7 @@ export interface AskRow {
 	text: string;
 	/** The typed question's one row, "Any answer". */
 	any?: boolean;
-	/** LZT-3077: the row of a real answer that fits no button, "Other answer". */
+	/** LZT-3077 round 1, retired 22 Dec: the "Other answer" row. A saved one is dropped on opening. */
 	other?: boolean;
 }
 
@@ -124,9 +124,8 @@ export const ASK_NEXT_BRANCH = 'next';
 /** The typed question's one row. */
 export const ANY_ROW = 'any';
 export const ANY_ROW_LABEL = 'Any answer';
-/** LZT-3077: a question with buttons, the row of an answer that fits none of them. */
+/** LZT-3077 round 1, retired 22 Dec: the "Other answer" row's id, only to recognise a saved one. */
 export const OTHER_ROW = 'other';
-export const OTHER_ROW_LABEL = 'Other answer';
 /** LZT-3078: the default "No answer after". */
 export const DEFAULT_REMIND_AFTER = 'PT30M';
 
