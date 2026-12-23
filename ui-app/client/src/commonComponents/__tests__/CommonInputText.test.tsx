@@ -111,3 +111,48 @@ describe('CommonInputText placeholder under a floating label', () => {
 		expect(input().getAttribute('placeholder')).toBe('Doe');
 	});
 });
+
+// After a good save the page empties the form and deletes its validation trigger; a field the
+// user had touched kept its red message (LZT-3109).
+describe('CommonInputText validation messages after a form reset', () => {
+	const mandatory = { ...base, value: '', validationMessages: ['Pick a stage and status.'] };
+	const messages = () => container.querySelectorAll('._validationMessages').length;
+	const withTrigger = (on: boolean) => ({
+		...mandatory,
+		context: { pageName: 'testpage', showValidationMessages: on } as any,
+	});
+
+	it('shows the message on a touched empty field', () => {
+		act(() => root.render(<CommonInputText {...mandatory} />));
+		expect(messages()).toBe(0);
+		act(() => input().focus());
+		act(() => input().blur());
+		expect(messages()).toBe(1);
+	});
+
+	it('forgets the touch when the trigger goes from on to off', () => {
+		act(() => root.render(<CommonInputText {...withTrigger(false)} />));
+		act(() => input().focus());
+		act(() => input().blur());
+		act(() => root.render(<CommonInputText {...withTrigger(true)} />));
+		expect(messages()).toBe(1);
+		act(() => root.render(<CommonInputText {...withTrigger(false)} />));
+		expect(messages()).toBe(0);
+	});
+
+	it('keeps the touch while no trigger was ever on', () => {
+		act(() => root.render(<CommonInputText {...withTrigger(false)} />));
+		act(() => input().focus());
+		act(() => input().blur());
+		act(() => root.render(<CommonInputText {...withTrigger(false)} />));
+		expect(messages()).toBe(1);
+	});
+
+	it('shows the message again on the next Save', () => {
+		act(() => root.render(<CommonInputText {...withTrigger(true)} />));
+		act(() => root.render(<CommonInputText {...withTrigger(false)} />));
+		expect(messages()).toBe(0);
+		act(() => root.render(<CommonInputText {...withTrigger(true)} />));
+		expect(messages()).toBe(1);
+	});
+});
