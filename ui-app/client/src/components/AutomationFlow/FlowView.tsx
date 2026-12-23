@@ -9,16 +9,27 @@ import {
 	TRIGGER_KEY,
 	Variable,
 } from './automationTypes';
-import { canEndAt, canMove, insertAt, InsertKind, moveNode, removeNode } from './editOps';
+import {
+	canEndAt,
+	canMove,
+	insertAt,
+	InsertKind,
+	moveNode,
+	removeNode,
+	updateNode,
+} from './editOps';
 import { BranchItem, FlowItem, Gap, Lane, layoutAutomation, Seq } from './layout';
 import { CardRun, cardRun, issuesByNode, runView, RunView, runWords } from './runState';
 import {
 	allVariables,
+	ASK_TITLE,
+	askActionOf,
 	CardText,
 	cardPlainText,
 	nodeCard,
 	nodeTitle,
 	OptionLabeller,
+	replyOf,
 	triggerCard,
 } from './sentences';
 import { useOptionLabels } from './useOptions';
@@ -179,16 +190,37 @@ const INSERT_CHOICES: Array<{ kind: InsertKind; label: string }> = [
 	{ kind: 'ACTION', label: 'Do something' },
 	{ kind: 'WAIT', label: 'Wait' },
 	{ kind: 'WAIT_UNTIL', label: 'Wait until a date and time' },
+	{ kind: 'ASK', label: ASK_TITLE },
 	{ kind: 'CHECK', label: 'Check' },
 	{ kind: 'SPLIT', label: 'Do at the same time' },
 	{ kind: 'END', label: 'End' },
 ];
+
+/**
+ * Inserts a step at `gap`. An ASK (LZT-3075) runs the catalog's asking action, and keeps what answers
+ * it (the action's `ask` block) on the node.
+ */
+export function insertStep(
+	doc: AutomationDoc,
+	catalog: Catalog | undefined,
+	gap: Gap,
+	kind: InsertKind,
+): { doc: AutomationDoc; key: string } {
+	const r = insertAt(doc, gap, kind);
+	if (kind !== 'ASK') return r;
+	const act = askActionOf(catalog);
+	return {
+		key: r.key,
+		doc: updateNode(r.doc, r.key, { action: act?.key, reply: replyOf(act) }),
+	};
+}
 
 const VERB_CLASS: Record<string, string> = {
 	WHEN: '_when',
 	DO: '_do',
 	WAIT: '_wait',
 	IF: '_if',
+	ASK: '_ask',
 	'AT THE SAME TIME': '_split',
 	END: '_end',
 };
@@ -232,9 +264,9 @@ function Sentence({ card }: { card: CardText }) {
 	);
 }
 
-function RunBadge({ r }: { r?: CardRun }) {
+function RunBadge({ r, ask }: { r?: CardRun; ask?: boolean }) {
 	if (!r) return null;
-	return <span className={`_afRunBadge _${r.state}`}>{runWords(r)}</span>;
+	return <span className={`_afRunBadge _${r.state}`}>{runWords(r, ask)}</span>;
 }
 
 function Card({
@@ -261,6 +293,8 @@ function Card({
 	const clickable =
 		!!ctx.onCardClick && (ctx.mode === 'edit' || ctx.mode === 'view' || ctx.mode === 'run');
 	const selected = ctx.selectedKey === nodeKey;
+	// LZT-3075: in a run, a question step shows what it asked.
+	const question = ctx.mode === 'run' ? ctx.run?.questions?.[nodeKey] : undefined;
 	const classes = [
 		'_afCard',
 		VERB_CLASS[card.verb] ?? '',
@@ -279,9 +313,10 @@ function Card({
 				{card.title && <span className="_afTitle">{card.title}</span>}
 				<Sentence card={card} />
 				{card.detail && <span className="_afDetail">{card.detail}</span>}
+				{question && <span className="_afDetail _afQuestion">Asked: {question}</span>}
 				{(r || errors?.length || warnings?.length || ctx.changed.has(nodeKey)) && (
 					<span className="_afBadges">
-						<RunBadge r={r} />
+						<RunBadge r={r} ask={ctx.doc.nodes?.[nodeKey]?.type === 'ASK'} />
 						{ctx.changed.has(nodeKey) && (
 							<span className="_afChangedBadge">changed</span>
 						)}
@@ -360,6 +395,9 @@ function Card({
 
 function triggerRun(view: RunView | undefined): CardRun | undefined {
 	if (!view) return undefined;
+	// LZT-3080: a held run has not started; LZT-3078, LZT-3081: how a chat ended.
+	if (view.held) return { state: 'waiting', note: view.held };
+	if (view.ended) return { state: 'done', at: view.endedAt, note: view.ended };
 	return { state: 'done', at: view.startedAt };
 }
 
@@ -382,7 +420,10 @@ function RailGap({ ctx, gap }: { ctx: Ctx; gap?: Gap }) {
 
 	if (ctx.mode !== 'edit' || !gap || !ctx.onDocChange)
 		return <div className="_afGap" aria-hidden="true" />;
-	const choices = INSERT_CHOICES.filter(c => c.kind !== 'END' || canEndAt(gap));
+	const choices = INSERT_CHOICES.filter(
+		c =>
+			(c.kind !== 'END' || canEndAt(gap)) && (c.kind !== 'ASK' || !!askActionOf(ctx.catalog)),
+	);
 	return (
 		<div className={`_afGap _editable${open ? ' _open' : ''}`} ref={ref}>
 			<button
@@ -407,14 +448,16 @@ function RailGap({ ctx, gap }: { ctx: Ctx; gap?: Gap }) {
 								className="_afAddChoice"
 								onClick={() => {
 									ctx.setOpenGap('');
-									const r = insertAt(ctx.doc, gap, c.kind);
+									const r = insertStep(ctx.doc, ctx.catalog, gap, c.kind);
 									ctx.onDocChange!(r.doc, r.key);
 								}}
 								onKeyDown={e => {
 									if (e.key === 'Escape') ctx.setOpenGap('');
 								}}
 							>
-								{c.label}
+								{c.kind === 'ASK'
+									? (askActionOf(ctx.catalog)?.title ?? c.label)
+									: c.label}
 							</button>
 						))}
 					</div>
