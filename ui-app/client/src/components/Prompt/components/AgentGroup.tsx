@@ -299,7 +299,7 @@ export function AgentGroup({
 	const groupElapsed = Math.max(0, Math.round((groupEnd - groupStart) / 1000));
 
 	return (
-		<div className={`_agentCard ${anyRunning ? '_running' : '_done'}`}>
+		<div className={`_agentCard _spanCard ${anyRunning ? '_running' : '_done'}`}>
 			<button type="button" className="_agentCardHead" onClick={toggleGroup}>
 				{anyRunning ? (
 					<span className="_agentCardSpin" />
