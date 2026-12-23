@@ -156,6 +156,15 @@ function CommonInputText(props: CommonInputType) {
 	const [focus, setFocus] = React.useState(false);
 	const [showPassword, setShowPassowrd] = React.useState(false);
 	const [isDirty, setIsDirty] = React.useState(false);
+	// A page resets its form by deleting Store.validationTriggers.<page>.<form>: when the
+	// trigger goes from on to off, forget that the field was touched, or an emptied field
+	// keeps its red message after a good save (LZT-3109).
+	const showMessages = !!context.showValidationMessages;
+	const [prevShowMessages, setPrevShowMessages] = React.useState(showMessages);
+	if (prevShowMessages !== showMessages) {
+		setPrevShowMessages(showMessages);
+		if (prevShowMessages) setIsDirty(false);
+	}
 	const handleBlurEvent = (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
 		setFocus(false);
 		setIsDirty(true);
