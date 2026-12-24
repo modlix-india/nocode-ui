@@ -268,7 +268,14 @@ export function ReportCards({
 												}
 											/>
 											<span aria-hidden="true" />
-											On dashboard
+											{/* ADZ-2815: the words say the state (an off switch read "On dashboard"). */}
+											<em
+												className={
+													on ? '_rpSwitchText' : '_rpSwitchText _rpMuted'
+												}
+											>
+												{on ? 'On dashboard' : 'Not on dashboard'}
+											</em>
 										</label>
 										<button
 											type="button"

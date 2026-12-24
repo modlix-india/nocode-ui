@@ -1,5 +1,12 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildChartConfig, gaugeParts, targetValue, colorFor } from '../reportChartConfig';
+import {
+	buildChartConfig,
+	gaugeParts,
+	targetValue,
+	colorFor,
+	seriesKeysOf,
+} from '../reportChartConfig';
+import { deltaTone, measureBetter } from '../reportTone';
 import {
 	defaultPdfFunction,
 	errorText,
@@ -70,6 +77,8 @@ import {
 	COMPARE_LABELS,
 	CompareTo,
 	DashboardFilters,
+	Period,
+	PERIOD_LABELS,
 	REFRESH_CHOICES,
 	ReportCatalog,
 	ReportErrorBody,
@@ -210,6 +219,20 @@ function queueError(err: unknown): string | undefined {
 	return typeof err === 'string' ? err : QUEUE_ERROR_TEXT;
 }
 
+/**
+ * ADZ-2807: the line on a chart over time that shows `widenTo` while the dashboard period is one day
+ * (Today, Yesterday): "Today has one point, so the last 30 days are shown". None for other periods.
+ */
+export function widenNote(period: string | undefined, widenTo: Period): string | undefined {
+	if (period !== 'TODAY' && period !== 'YESTERDAY') return undefined;
+	const label = PERIOD_LABELS[widenTo] ?? widenTo;
+	const lower = label.charAt(0).toLowerCase() + label.slice(1);
+	// "the last 30 days are shown", "this month is shown"
+	const words = /^last /i.test(label) ? `the ${lower}` : lower;
+	const verb = /(days|weeks|months|years)$/i.test(label) ? 'are' : 'is';
+	return `${PERIOD_LABELS[period]} has one point, so ${words} ${verb} shown`;
+}
+
 /** Help text as paragraphs (split on blank lines); single line breaks are kept by the style. */
 export function helpParagraphs(help: string | undefined): string[] {
 	return (help ?? '')
@@ -233,6 +256,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		!!dflt?.overTime &&
 		(props.dashboard?.period === 'TODAY' || props.dashboard?.period === 'YESTERDAY');
 	const widenTo = dflt?.widenTo ?? 'LAST_30_DAYS';
+	const widenLine = widen ? widenNote(props.dashboard?.period, widenTo) : undefined;
 	const dashboard = useMemo(
 		() => (widen ? { ...props.dashboard, period: widenTo } : props.dashboard),
 		[widen, widenTo, props.dashboard],
@@ -510,6 +534,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 				zoom: zoomable,
 				compareLabel: hasCompare ? compareLabel : undefined,
 				dropEmptySeries: source?.dropEmptySeries,
+				seriesKeys: seriesKeysOf(eff.spec, catalog),
 			}),
 			theme,
 		);
@@ -517,6 +542,8 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		shown,
 		view,
 		theme,
+		eff.spec,
+		catalog,
 		catalog?.locale,
 		catalog?.currency,
 		compact,
@@ -788,6 +815,11 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						href={countHref}
 						navigate={navigate}
 						compareLabel={hasCompare ? compareLabel : undefined}
+						better={measureBetter(
+							eff.spec,
+							catalog,
+							view.y?.[0] ?? measureColumns(shown)[0]?.key,
+						)}
 						periodsLine={
 							hasCompare
 								? comparePeriodsText(state.out?.period, state.out?.comparePeriod)
@@ -1217,6 +1249,11 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						</div>
 					</div>
 					{descLine ? <div className="_rpDesc">{descLine}</div> : null}
+					{widenLine ? (
+						<div className="_rpDesc _rpWidenNote" role="note">
+							{widenLine}
+						</div>
+					) : null}
 					{modes && modesAction ? (
 						<div className="_rpModeRow">
 							{modesEl}
@@ -1550,6 +1587,7 @@ function Kpi({
 	compareLabel,
 	periodsLine,
 	zero,
+	better = 'UP',
 }: Readonly<{
 	out: ReportSuccess;
 	view: ReportView;
@@ -1562,6 +1600,8 @@ function Kpi({
 	compareLabel?: string;
 	/** ADZ-2412: the days shown and the days compared with (comparePeriodsText), under the change. */
 	periodsLine?: string;
+	/** ADZ-2815: which way is good for the main measure: the change is coloured by it. */
+	better?: 'UP' | 'DOWN' | 'NONE';
 }>) {
 	const ms = measureColumns(out);
 	const main = (view.y?.length ? ms.find(m => m.key === view.y![0]) : undefined) ?? ms[0];
@@ -1618,7 +1658,7 @@ function Kpi({
 				<div className="_rpMuted">{main.label ?? main.key}</div>
 				{delta ? (
 					<div className="_rpKpiCmp">
-						<div className={`_rpDelta _${delta.dir}`}>
+						<div className={`_rpDelta _${delta.dir} _${deltaTone(delta.dir, better)}`}>
 							<Icon
 								name={
 									delta.dir === 'up'
