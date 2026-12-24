@@ -263,7 +263,7 @@ export function ReportCards({
 													apply(d =>
 														on
 															? removeFromDashboard(d, id)
-															: addToDashboard(d, id),
+															: addToDashboard(d, id, catalog),
 													)
 												}
 											/>
