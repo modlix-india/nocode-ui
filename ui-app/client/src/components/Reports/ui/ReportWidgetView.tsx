@@ -89,7 +89,7 @@ import { Dialog, Pop, RpPortal, useEscape } from './portal';
 import { RecordsPanel } from './RecordsPanel';
 import { StylePanel } from './StylePanel';
 import { SteppedFunnel } from './SteppedFunnel';
-import { ActionQueue, QueueRow } from './ActionQueue';
+import { ActionQueue, QUEUE_ERROR_TEXT, QueueRow } from './ActionQueue';
 
 const ReportChart = React.lazy(() => import(/* webpackChunkName: "ReportChart" */ './ReportChart'));
 
@@ -158,7 +158,8 @@ export interface ReportWidgetViewProps {
 
 /** What a widget hands to the page (the Dashboard component's `onAction`). */
 export interface WidgetAction {
-	action: 'row' | 'refresh' | 'all';
+	/** ADZ-2806: `retry` is the queue's Try again after a failed or overdue load. */
+	action: 'row' | 'refresh' | 'all' | 'retry';
 	/** The catalog default's id (else the widget's title). */
 	widget: string;
 	row?: Record<string, any>;
@@ -188,6 +189,8 @@ interface RunState {
 	 * or its error; a refresh of the same query keeps them while it loads.
 	 */
 	key?: string;
+	/** ADZ-2806: this load replaced the rows of another query (the filters changed): a dimmed skeleton. */
+	replaced?: boolean;
 }
 
 /** ADZ-2811: what a run asks for; the view is not part of it (a new chart type never runs again). */
@@ -199,6 +202,12 @@ type Popover = 'type' | 'menu' | 'help' | undefined;
 
 function catalogDefaultOf(catalog: ReportCatalog | undefined, id: string | undefined) {
 	return id ? catalog?.defaults?.find(d => d?.id === id) : undefined;
+}
+
+/** ADZ-2806: the page's queue failure (`hostData.err`) as the queue's error text; none: no error. */
+function queueError(err: unknown): string | undefined {
+	if (!err) return undefined;
+	return typeof err === 'string' ? err : QUEUE_ERROR_TEXT;
 }
 
 /** Help text as paragraphs (split on blank lines); single line breaks are kept by the style. */
@@ -284,7 +293,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		}));
 		return { ok: true, columns, rows: hostItems };
 	}, [hostItems, source]);
-	const state: RunState = hostOut ? { status: 'ok', out: hostOut } : runState;
+	const shownState: RunState = hostOut ? { status: 'ok', out: hostOut } : runState;
 
 	const eff = useMemo(() => {
 		const { compare: _saved, ...plain } = spec;
@@ -319,6 +328,18 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	}, [eff.spec, catalog]);
 	// The view is not part of the query: switching type or style never runs again.
 	const runKey = useMemo(() => queryKey(eff.spec), [eff.spec]);
+	// ADZ-2806: rows of another query (the filters changed, the run not begun yet) are never drawn: they leave
+	// at once, and the dimmed skeleton stands in until the new answer comes. A host source is the page's.
+	const staleRows =
+		!hostOut &&
+		!!runState.out &&
+		runState.key !== undefined &&
+		runState.key !== runKey &&
+		!!transport &&
+		!!runFunction;
+	const state: RunState = staleRows
+		? { status: 'loading', key: runKey, replaced: true }
+		: shownState;
 	const effRef = useRef(eff);
 	effRef.current = eff;
 	const seq = useRef(0);
@@ -339,7 +360,9 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 			}
 			const qk = queryKey(effRef.current.spec);
 			setState(s =>
-				s.key === qk ? { ...s, status: 'loading' } : { status: 'loading', key: qk },
+				s.key === qk
+					? { ...s, status: 'loading' }
+					: { status: 'loading', key: qk, replaced: !!s.out || !!s.replaced },
 			);
 			const res = await runReport(transport, runFunction, effRef.current.spec, {
 				force: useForce,
@@ -723,7 +746,12 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const body = () => {
 		if (!out && (state.status === 'loading' || state.status === 'idle'))
 			return (
-				<div className="_rpState" aria-busy="true" aria-label="Loading">
+				<div
+					className="_rpState"
+					aria-busy="true"
+					aria-label="Loading"
+					style={state.replaced ? { opacity: 0.6 } : undefined}
+				>
 					<div className="_rpSkeleton" style={{ width: '100%' }} />
 				</div>
 			);
@@ -807,6 +835,13 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						<ActionQueue
 							rows={shown.rows as QueueRow[]}
 							busy={!!props.hostData?.busy}
+							error={queueError(props.hostData?.err)}
+							onRetry={() =>
+								props.onAction?.({
+									action: 'retry',
+									widget: props.defaultId ?? title,
+								})
+							}
 							maxRows={style.maxRows}
 							allHref={source?.moreLink?.path}
 							onRow={row =>
