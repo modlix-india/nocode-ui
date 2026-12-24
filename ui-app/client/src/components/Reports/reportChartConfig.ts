@@ -1,6 +1,15 @@
 import { formatMeasure, labelOf, toNumber, FormatOptions, currencyOf } from './reportFormat';
 import { Axes, chartAxes, CMP_SUFFIX, OTHER_KEY, trendLine } from './reportTransform';
-import { ReportColumn, ReportStyle, ReportSuccess, ReportView, ViewType } from './reportTypes';
+import {
+	Bucket,
+	ReportCatalog,
+	ReportColumn,
+	ReportSpec,
+	ReportStyle,
+	ReportSuccess,
+	ReportView,
+	ViewType,
+} from './reportTypes';
 
 /**
  * Turns a runner output (after the client transforms) into a chart.js config for every P1a
@@ -53,6 +62,176 @@ export interface ChartBuildOptions {
 	compareLabel?: string;
 	/** ADZ-2744: leave out a series with no value in any row (the source's `dropEmptySeries`). */
 	dropEmptySeries?: boolean;
+	/**
+	 * ADZ-2815: per dimension key, every value it can take, in a fixed order (seriesKeysOf). A
+	 * series or slice of a known value keeps its colour however many of them the rows hold
+	 * (Meta stays Meta's colour when it is the only platform picked).
+	 */
+	seriesKeys?: Record<string, string[]>;
+}
+
+/**
+ * ADZ-2815: for each group by of the spec whose catalog field lists its values (inline `labels`,
+ * such as platform: META, GOOGLE), those values in a fixed (sorted) order, by the group's key.
+ */
+export function seriesKeysOf(
+	spec: ReportSpec | undefined,
+	catalog: ReportCatalog | undefined,
+): Record<string, string[]> | undefined {
+	const fields = catalog?.sources?.[spec?.source ?? '']?.fields;
+	if (!spec?.groupBy?.length || !fields) return undefined;
+	const out: Record<string, string[]> = {};
+	for (const g of spec.groupBy) {
+		const labels = fields[g.field]?.labels;
+		if (g.bucket || !labels) continue;
+		const keys = Object.keys(labels).sort();
+		if (keys.length) out[g.as || g.field] = keys;
+	}
+	return Object.keys(out).length ? out : undefined;
+}
+
+/** A colour for a series or slice value: by its place among the known values when it is one. */
+function keyedColor(
+	theme: ChartTheme,
+	style: ReportStyle | undefined,
+	known: string[] | undefined,
+	value: string,
+	i: number,
+	count: number,
+): string {
+	const at = known ? known.indexOf(value) : -1;
+	return at >= 0
+		? colorFor(theme, style, value, at, known!.length)
+		: colorFor(theme, style, value, i, count);
+}
+
+const DAY_MS = 86400000;
+const MONTH_SHORT = [
+	'Jan',
+	'Feb',
+	'Mar',
+	'Apr',
+	'May',
+	'Jun',
+	'Jul',
+	'Aug',
+	'Sep',
+	'Oct',
+	'Nov',
+	'Dec',
+];
+
+function isoDay(v: any): number | undefined {
+	const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ''));
+	return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
+}
+
+/**
+ * ADZ-2815: the bucket of a run of dates (YYYY-MM-DD), from the usual gap between them: a function
+ * source may pick its own grain (by day for a month, by month for a year). One date or none: DAY.
+ */
+export function datesGrain(values: any[]): Bucket {
+	const days = values
+		.map(isoDay)
+		.filter((n): n is number => n !== undefined)
+		.sort((a, b) => a - b);
+	const gaps: number[] = [];
+	for (let i = 1; i < days.length; i++)
+		if (days[i] > days[i - 1]) gaps.push((days[i] - days[i - 1]) / DAY_MS);
+	if (!gaps.length) return 'DAY';
+	gaps.sort((a, b) => a - b);
+	const g = gaps[Math.floor(gaps.length / 2)];
+	if (g >= 300) return 'YEAR';
+	if (g >= 80) return 'QUARTER';
+	if (g >= 26) return 'MONTH';
+	if (g >= 5) return 'WEEK';
+	return 'DAY';
+}
+
+/**
+ * ADZ-2815: a date as the runner words a bucket's start ("17 Nov", "Week of 17 Nov", "Nov 2026",
+ * "Q4 2026", "2026"), so every chart writes its dates one way. Not a date: as it is.
+ */
+export function bucketLabel(v: any, grain: Bucket): string {
+	const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ''));
+	if (!m) return v === null || v === undefined ? '' : String(v);
+	const y = m[1];
+	const mo = Number(m[2]);
+	const d = Number(m[3]);
+	if (mo < 1 || mo > 12) return String(v);
+	const mon = MONTH_SHORT[mo - 1];
+	switch (grain) {
+		case 'YEAR':
+			return y;
+		case 'QUARTER':
+			return `Q${Math.floor((mo - 1) / 3) + 1} ${y}`;
+		case 'MONTH':
+			return `${mon} ${y}`;
+		case 'WEEK':
+			return `Week of ${d} ${mon}`;
+		default:
+			return `${d} ${mon}`;
+	}
+}
+
+/**
+ * ADZ-2815: a date axis the runner gave no labels for (a function source's `day`) is worded like
+ * the runner's own bucket labels, by the bucket the column names or the rows show, instead of
+ * ISO dates beside "5 Oct" on the next chart.
+ */
+function withDateLabels(out: ReportSuccess, view: ReportView): ReportSuccess {
+	const x = chartAxes(out, view).x;
+	const rows = out.rows ?? [];
+	if (!x || !rows.length || (x.kind !== 'DATE' && x.format !== 'DATE')) return out;
+	const lk = `${x.key}_label`;
+	if (rows.some(r => r?.[lk] !== undefined && r?.[lk] !== null && r?.[lk] !== '')) return out;
+	if (!rows.some(r => isoDay(r?.[x.key]) !== undefined)) return out;
+	const named = (x as any).bucket as Bucket | undefined;
+	const grain = named ?? datesGrain(rows.map(r => r?.[x.key]));
+	return { ...out, rows: rows.map(r => ({ ...r, [lk]: bucketLabel(r?.[x.key], grain) })) };
+}
+
+/** Every number a dataset draws (a floating bar's two ends, a point's y). */
+function drawnNumbers(d: any): number[] {
+	const out: number[] = [];
+	for (const v of d?.data ?? []) {
+		const parts = Array.isArray(v) ? v : v && typeof v === 'object' ? [v.y] : [v];
+		for (const p of parts) if (typeof p === 'number' && Number.isFinite(p)) out.push(p);
+	}
+	return out;
+}
+
+/**
+ * ADZ-2815: value axis ticks that never repeat a label (₹1, ₹1, ₹0, ₹0 on an empty or tiny chart).
+ * The step is rounded to the decimals the widget shows, or to whole numbers when every value drawn
+ * on the axis is whole (counts, an empty chart); a label equal to the one below it is left out.
+ */
+function uniqueTicks(ticks: any, axisData: any[], style: ReportStyle, t: ViewType): any {
+	const out = { ...ticks };
+	if (!style.logScale && t !== 'STACKED_BAR_100') {
+		const nf = style.numberFormat;
+		const dec =
+			nf?.decimals !== undefined && Number.isFinite(nf.decimals)
+				? Math.max(0, Math.min(4, Math.round(nf.decimals)))
+				: undefined;
+		const whole = axisData.every(d => drawnNumbers(d).every(n => Number.isInteger(n)));
+		const precision =
+			nf?.style === 'percent'
+				? dec !== undefined
+					? dec + 2
+					: undefined
+				: (dec ?? (whole ? 0 : undefined));
+		if (precision !== undefined) out.precision = precision;
+	}
+	const label = ticks.callback;
+	if (typeof label === 'function')
+		out.callback = function (this: any, v: any, i: number, all: any[]) {
+			const s = label.call(this, v, i, all);
+			if (i > 0 && all?.[i - 1] && label.call(this, all[i - 1].value, i - 1, all) === s)
+				return null;
+			return s;
+		};
+	return out;
 }
 
 export function withAlpha(color: string, alpha: number): string {
@@ -287,11 +466,12 @@ export function referenceLineAnnotations(
 }
 
 export function buildChartConfig(
-	out: ReportSuccess,
+	given: ReportSuccess,
 	view: ReportView,
 	theme: ChartTheme,
 	opts?: ChartBuildOptions,
 ): ReportChartConfig {
+	const out = withDateLabels(given, view);
 	const t = view.type;
 	const style = view.style ?? {};
 	const compact = !!opts?.compact || style.density === 'compact';
@@ -387,7 +567,14 @@ export function buildChartConfig(
 				label: m.label ?? m.key,
 				data: rows.map(r => num(r[m.key])),
 				backgroundColor: rows.map((r, i) =>
-					colorFor(theme, style, String(r[x!.key]), i, rows.length),
+					keyedColor(
+						theme,
+						style,
+						opts?.seriesKeys?.[x!.key],
+						String(r[x!.key]),
+						i,
+						rows.length,
+					),
 				),
 				borderColor: theme.surface,
 				borderWidth: 1,
@@ -406,7 +593,14 @@ export function buildChartConfig(
 		if (groups && series) {
 			datasets = groups.sKeys.map((sk, i) => {
 				const rs = rows.filter(r => String(r[series.key]) === sk);
-				const c = colorFor(theme, style, sk, i, groups.sKeys.length);
+				const c = keyedColor(
+					theme,
+					style,
+					opts?.seriesKeys?.[series.key],
+					sk,
+					i,
+					groups.sKeys.length,
+				);
 				return {
 					label: groups.sLabels[i],
 					data: rs.map(point),
@@ -451,7 +645,14 @@ export function buildChartConfig(
 			);
 		}
 		datasets = p.sKeys.map((sk, i) => {
-			const color = colorFor(theme, style, sk, i, p.sKeys.length);
+			const color = keyedColor(
+				theme,
+				style,
+				opts?.seriesKeys?.[series.key],
+				sk,
+				i,
+				p.sKeys.length,
+			);
 			const rs = p.xKeys.map(xk => p.cell.get(xk + '\u0000' + sk) ?? { [series.key]: sk });
 			const shape =
 				type === 'line'
@@ -629,8 +830,14 @@ export function buildChartConfig(
 	};
 
 	const legend = style.legend;
+	// ADZ-2815: a chart split by a dimension names its series even when one is left (one platform).
+	const drawnSets = datasets.filter(d => !d._marker && !d._trend).length;
 	options.plugins.legend.display =
-		legend === 'none' ? false : radial || datasets.filter(d => !d._marker).length > 1;
+		legend === 'none'
+			? false
+			: radial ||
+				datasets.filter(d => !d._marker).length > 1 ||
+				(!!series && t !== 'SCATTER' && drawnSets === 1);
 	if (legend && legend !== 'none') options.plugins.legend.position = legend;
 	if (t === 'LOLLIPOP')
 		options.plugins.legend.labels.filter = (item: any, data: any) =>
@@ -707,11 +914,16 @@ export function buildChartConfig(
 			...(needs.dataLabels && style.dataLabels === 'outside' && t !== 'STACKED_BAR_100'
 				? { grace: '10%' }
 				: {}),
-			ticks: {
-				color: theme.muted,
-				font,
-				callback: tickFmt(t === 'SCATTER' ? (ys[1] ?? ys[0]) : firstCol),
-			},
+			ticks: uniqueTicks(
+				{
+					color: theme.muted,
+					font,
+					callback: tickFmt(t === 'SCATTER' ? (ys[1] ?? ys[0]) : firstCol),
+				},
+				datasets.filter(d => d.yAxisID !== 'y1' && !d._trend),
+				style,
+				t,
+			),
 			grid: { display: showValueGrid, color: theme.grid },
 			border: { display: false },
 			...(style.yTitle
@@ -730,7 +942,12 @@ export function buildChartConfig(
 				type: style.logScale ? 'logarithmic' : 'linear',
 				position: horizontal ? 'top' : 'right',
 				beginAtZero: style.logScale ? false : style.beginAtZero !== false,
-				ticks: { color: theme.muted, font, callback: tickFmt(second._column) },
+				ticks: uniqueTicks(
+					{ color: theme.muted, font, callback: tickFmt(second._column) },
+					datasets.filter(d => d.yAxisID === 'y1' && !d._trend),
+					style,
+					t,
+				),
 				grid: { display: false },
 				border: { display: false },
 			};

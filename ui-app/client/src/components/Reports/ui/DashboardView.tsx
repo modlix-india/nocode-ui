@@ -1576,7 +1576,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 											checked={pinNew}
 											onChange={e => setPinNew(e.target.checked)}
 										/>
-										On dashboard
+										Also put on the dashboard
 									</label>
 								) : undefined
 							}

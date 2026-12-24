@@ -217,7 +217,15 @@ export interface ReportDerived {
 	scale?: number;
 	difference?: [string, string];
 	percent?: [string, string];
+	/** ADZ-2815: which way is good for this measure (a KPI change is coloured by it); see `Better`. */
+	better?: Better;
 }
+
+/**
+ * ADZ-2815: which way of a measure is good. UP: more is better (leads), DOWN: less is better
+ * (a cost per lead), NONE: neither (spend). A KPI change is coloured by it (reportTone.ts).
+ */
+export type Better = 'UP' | 'DOWN' | 'NONE';
 
 export interface ReportGroupBy {
 	field: string;
@@ -413,6 +421,8 @@ export interface CatalogField {
 	labels?: Record<string, string>;
 	/** A local day with no time (R3). */
 	dateOnly?: boolean;
+	/** ADZ-2815: which way is good for this measure (a KPI change is coloured by it). */
+	better?: Better;
 }
 
 /**
