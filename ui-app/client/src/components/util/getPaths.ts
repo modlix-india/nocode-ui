@@ -285,7 +285,33 @@ export function getPathsFrom<T>(
 	try {
 		ee.evaluate(map);
 	} catch (err) {}
+
+	for (const p of Array.from(retSet)) {
+		const alias = dotAlias(p);
+		if (alias) retSet.add(alias);
+	}
 	return retSet;
+}
+
+/**
+ * The same store place written the other way.
+ *
+ * A key computed in an expression (`Page.sel[Parent.id + 'k']`) comes out of the
+ * extractors in bracket form, `Page.sel["420k"]`. The store wakes a listener only
+ * when the written path has the same text, and a SetStore usually writes the dot
+ * form, `'Page.sel.' + Parent.id + 'k'`, so the component never saw the change: a
+ * tick drawn from such an expression in a repeater row stayed as it was when the
+ * row mounted (ADZ-2819). Listening on both forms catches either write. Keys that
+ * hold a dot have no dot form and are left as they are.
+ */
+export function dotAlias(path: string): string | undefined {
+	if (path.indexOf('[') === -1) return undefined;
+	let changed = false;
+	const alias = path.replace(/\[(?:"([^".[\]]+)"|(\d+))\]/g, (_m, key, num) => {
+		changed = true;
+		return '.' + (key ?? num);
+	});
+	return changed && alias !== path ? alias : undefined;
 }
 
 export function getPathsFromComponentProperties(
