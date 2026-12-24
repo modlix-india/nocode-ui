@@ -539,6 +539,13 @@ export interface CatalogDefault {
 	 */
 	onDashboard?: boolean;
 	/**
+	 * ADZ-2811: raised when the app changes where this default belongs (`onDashboard`). A stored
+	 * dashboard that has not seen this number yet applies `onDashboard` once to the unedited
+	 * widget that follows the default: false takes its tile off the dashboard and keeps it in the
+	 * library, so a user can add it back (that choice then stays).
+	 */
+	placementRev?: number;
+	/**
 	 * ADZ-2651: a widget over time. While the dashboard period is one day (Today, Yesterday) it
 	 * shows the last 30 days instead, since one day has no shape; every other period applies.
 	 */

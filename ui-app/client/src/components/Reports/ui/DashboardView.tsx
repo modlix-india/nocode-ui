@@ -1703,7 +1703,7 @@ export function LibraryList({
 									<button
 										type="button"
 										className="_rpBtn"
-										onClick={() => apply(d => addToDashboard(d, id))}
+										onClick={() => apply(d => addToDashboard(d, id, catalog))}
 									>
 										Add to dashboard
 									</button>

@@ -182,6 +182,17 @@ interface RunState {
 	status: 'idle' | 'loading' | 'ok' | 'error';
 	out?: ReportSuccess;
 	error?: ReportErrorBody;
+	/**
+	 * ADZ-2811: the query `out` answers (the spec without its view). A run of another query (a mode,
+	 * a filter or a period picked) drops the old rows at once, so they never show under the new pick
+	 * or its error; a refresh of the same query keeps them while it loads.
+	 */
+	key?: string;
+}
+
+/** ADZ-2811: what a run asks for; the view is not part of it (a new chart type never runs again). */
+function queryKey(spec: ReportSpec): string {
+	return specKey({ ...spec, view: { type: 'TABLE' } });
 }
 
 type Popover = 'type' | 'menu' | 'help' | undefined;
@@ -307,7 +318,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		return compareBlocker(plain, catalog);
 	}, [eff.spec, catalog]);
 	// The view is not part of the query: switching type or style never runs again.
-	const runKey = useMemo(() => specKey({ ...eff.spec, view: { type: 'TABLE' } }), [eff.spec]);
+	const runKey = useMemo(() => queryKey(eff.spec), [eff.spec]);
 	const effRef = useRef(eff);
 	effRef.current = eff;
 	const seq = useRef(0);
@@ -326,15 +337,24 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 				setForceBlocked(true);
 				setTimeout(() => setForceBlocked(false), FORCE_WINDOW_MS);
 			}
-			setState(s => ({ ...s, status: 'loading' }));
+			const qk = queryKey(effRef.current.spec);
+			setState(s =>
+				s.key === qk ? { ...s, status: 'loading' } : { status: 'loading', key: qk },
+			);
 			const res = await runReport(transport, runFunction, effRef.current.spec, {
 				force: useForce,
 			});
 			if (id !== seq.current) return;
 			lastRunAt.current = Date.now();
 			setMore(undefined);
-			if (res.ok) setState({ status: 'ok', out: res });
-			else setState(s => ({ status: 'error', error: res.error, out: s.out }));
+			if (res.ok) setState({ status: 'ok', out: res, key: qk });
+			else
+				setState(s => ({
+					status: 'error',
+					error: res.error,
+					out: s.key === qk ? s.out : undefined,
+					key: qk,
+				}));
 		},
 		[transport, runFunction],
 	);
