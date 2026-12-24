@@ -22,6 +22,7 @@ import { ShortcutChooser } from '../shortcuts/ShortcutChooser';
 import { ShortcutModifierHold } from '../shortcuts/ShortcutModifierHold';
 import { ShortcutCheatSheet } from '../shortcuts/ShortcutCheatSheet';
 import { resumePushAfterSignIn } from '../util/pushGate';
+import { startAppUpdateWatch } from '../util/appUpdate';
 
 // In design mode we are listening to the messages from editor
 
@@ -301,6 +302,9 @@ export function App({ location }: Readonly<{ location?: string }> = {}) {
 			),
 		[],
 	);
+
+	// LZT-3118: an open tab learns that a newer release of its pages is out (Store.appUpdate).
+	useEffect(() => startAppUpdateWatch(), []);
 
 	const [usedComps, setUsedComps] = useState<string>('');
 	useEffect(
