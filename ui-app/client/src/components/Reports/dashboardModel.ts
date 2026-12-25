@@ -37,7 +37,10 @@ import {
  *   never returns by itself (it stays in the library to add again);
  * - an unedited default widget follows the catalog's current spec and name by `defaultId`;
  *   editing copies the spec and sets `edited`; a default gone from the catalog disappears
- *   where it was unedited.
+ *   where it was unedited;
+ * - ADZ-2811: a default with `placementRev` puts `<id>#<rev>` into `seenDefaults` once it is
+ *   placed; a document without that mark applies the default's `onDashboard` again, once
+ *   (false: the unedited widget's tile leaves the dashboard, the widget stays in the library).
  *
  * Every function returns a NEW document (or an error) and never mutates its input.
  */
@@ -74,6 +77,13 @@ function referenceTo(d: CatalogDefault): SavedWidget {
 	};
 }
 
+/** ADZ-2811: the `seenDefaults` entry that says a default's placement number was applied. */
+export function placementMark(d: CatalogDefault): string | undefined {
+	return Number.isFinite(d.placementRev) && d.placementRev
+		? `${d.id}#${d.placementRev}`
+		: undefined;
+}
+
 function tileOf(id: string, d?: CatalogDefault): LayoutItem {
 	return clampItem({
 		id,
@@ -107,6 +117,8 @@ export function seedDoc(catalog: ReportCatalog | undefined): DashboardDoc {
 		if (d.onDashboard !== false && tiles.length < DASHBOARD_CAPS.onDashboard)
 			tiles.push(tileOf(id, d));
 		doc.seenDefaults.push(d.id);
+		const mark = placementMark(d);
+		if (mark) doc.seenDefaults.push(mark);
 	}
 	doc.layout = flowLayout(tiles);
 	return doc;
@@ -193,6 +205,21 @@ export function reconcile(
 	}
 	// Packed like every stored layout, so the next load finds it unchanged.
 	if (fresh.length) layout = resolveLayout(placeAtTop(layout, fresh));
+
+	// ADZ-2811: a default whose placement changed is placed again, once per placementRev.
+	for (const d of defaults) {
+		const mark = placementMark(d);
+		if (!mark || seen.has(mark)) continue;
+		seen.add(mark);
+		changed = true;
+		if (d.onDashboard !== false) continue;
+		const off = new Set(
+			Object.entries(widgets)
+				.filter(([, w]) => w.defaultId === d.id && !w.edited)
+				.map(([id]) => id),
+		);
+		if (layout.some(l => off.has(l.id))) layout = compact(layout.filter(l => !off.has(l.id)));
+	}
 
 	if (!changed && normalizedEqual(raw, loaded))
 		return { doc: loaded, changed, firstVisit: false };
@@ -339,14 +366,20 @@ export function editWidget(
 	return { ok: true, doc: { ...doc, widgets: { ...doc.widgets, [id]: next } }, id };
 }
 
-export function addToDashboard(doc: DashboardDoc, id: string): DocResult {
-	if (!doc.widgets[id]) return { ok: false, error: CAP_MESSAGES.gone };
+/**
+ * Puts a library widget on the dashboard. ADZ-2811: given the catalog, a widget that follows a
+ * default takes the default's size (a default kept off the dashboard is added from the library).
+ */
+export function addToDashboard(doc: DashboardDoc, id: string, catalog?: ReportCatalog): DocResult {
+	const w = doc.widgets[id];
+	if (!w) return { ok: false, error: CAP_MESSAGES.gone };
 	if (onDashboard(doc, id)) return { ok: true, doc, id };
 	if (doc.layout.length >= DASHBOARD_CAPS.onDashboard)
 		return { ok: false, error: CAP_MESSAGES.dashboard };
+	const size = tileOf(id, defaultById(catalog, w.defaultId));
 	return {
 		ok: true,
-		doc: { ...doc, layout: addItem(doc.layout, id, DEFAULT_TILE.w, DEFAULT_TILE.h) },
+		doc: { ...doc, layout: addItem(doc.layout, id, size.w, size.h) },
 		id,
 	};
 }
