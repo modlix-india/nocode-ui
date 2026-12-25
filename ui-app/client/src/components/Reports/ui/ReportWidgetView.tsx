@@ -1,5 +1,12 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildChartConfig, gaugeParts, targetValue, colorFor } from '../reportChartConfig';
+import {
+	buildChartConfig,
+	gaugeParts,
+	targetValue,
+	colorFor,
+	seriesKeysOf,
+} from '../reportChartConfig';
+import { deltaTone, measureBetter } from '../reportTone';
 import {
 	defaultPdfFunction,
 	errorText,
@@ -70,6 +77,8 @@ import {
 	COMPARE_LABELS,
 	CompareTo,
 	DashboardFilters,
+	Period,
+	PERIOD_LABELS,
 	REFRESH_CHOICES,
 	ReportCatalog,
 	ReportErrorBody,
@@ -89,7 +98,7 @@ import { Dialog, Pop, RpPortal, useEscape } from './portal';
 import { RecordsPanel } from './RecordsPanel';
 import { StylePanel } from './StylePanel';
 import { SteppedFunnel } from './SteppedFunnel';
-import { ActionQueue, QueueRow } from './ActionQueue';
+import { ActionQueue, QUEUE_ERROR_TEXT, QueueRow } from './ActionQueue';
 
 const ReportChart = React.lazy(() => import(/* webpackChunkName: "ReportChart" */ './ReportChart'));
 
@@ -158,7 +167,8 @@ export interface ReportWidgetViewProps {
 
 /** What a widget hands to the page (the Dashboard component's `onAction`). */
 export interface WidgetAction {
-	action: 'row' | 'refresh' | 'all';
+	/** ADZ-2806: `retry` is the queue's Try again after a failed or overdue load. */
+	action: 'row' | 'refresh' | 'all' | 'retry';
 	/** The catalog default's id (else the widget's title). */
 	widget: string;
 	row?: Record<string, any>;
@@ -182,12 +192,45 @@ interface RunState {
 	status: 'idle' | 'loading' | 'ok' | 'error';
 	out?: ReportSuccess;
 	error?: ReportErrorBody;
+	/**
+	 * ADZ-2811: the query `out` answers (the spec without its view). A run of another query (a mode,
+	 * a filter or a period picked) drops the old rows at once, so they never show under the new pick
+	 * or its error; a refresh of the same query keeps them while it loads.
+	 */
+	key?: string;
+	/** ADZ-2806: this load replaced the rows of another query (the filters changed): a dimmed skeleton. */
+	replaced?: boolean;
+}
+
+/** ADZ-2811: what a run asks for; the view is not part of it (a new chart type never runs again). */
+function queryKey(spec: ReportSpec): string {
+	return specKey({ ...spec, view: { type: 'TABLE' } });
 }
 
 type Popover = 'type' | 'menu' | 'help' | undefined;
 
 function catalogDefaultOf(catalog: ReportCatalog | undefined, id: string | undefined) {
 	return id ? catalog?.defaults?.find(d => d?.id === id) : undefined;
+}
+
+/** ADZ-2806: the page's queue failure (`hostData.err`) as the queue's error text; none: no error. */
+function queueError(err: unknown): string | undefined {
+	if (!err) return undefined;
+	return typeof err === 'string' ? err : QUEUE_ERROR_TEXT;
+}
+
+/**
+ * ADZ-2807: the line on a chart over time that shows `widenTo` while the dashboard period is one day
+ * (Today, Yesterday): "Today has one point, so the last 30 days are shown". None for other periods.
+ */
+export function widenNote(period: string | undefined, widenTo: Period): string | undefined {
+	if (period !== 'TODAY' && period !== 'YESTERDAY') return undefined;
+	const label = PERIOD_LABELS[widenTo] ?? widenTo;
+	const lower = label.charAt(0).toLowerCase() + label.slice(1);
+	// "the last 30 days are shown", "this month is shown"
+	const words = /^last /i.test(label) ? `the ${lower}` : lower;
+	const verb = /(days|weeks|months|years)$/i.test(label) ? 'are' : 'is';
+	return `${PERIOD_LABELS[period]} has one point, so ${words} ${verb} shown`;
 }
 
 /** Help text as paragraphs (split on blank lines); single line breaks are kept by the style. */
@@ -213,6 +256,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		!!dflt?.overTime &&
 		(props.dashboard?.period === 'TODAY' || props.dashboard?.period === 'YESTERDAY');
 	const widenTo = dflt?.widenTo ?? 'LAST_30_DAYS';
+	const widenLine = widen ? widenNote(props.dashboard?.period, widenTo) : undefined;
 	const dashboard = useMemo(
 		() => (widen ? { ...props.dashboard, period: widenTo } : props.dashboard),
 		[widen, widenTo, props.dashboard],
@@ -273,7 +317,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		}));
 		return { ok: true, columns, rows: hostItems };
 	}, [hostItems, source]);
-	const state: RunState = hostOut ? { status: 'ok', out: hostOut } : runState;
+	const shownState: RunState = hostOut ? { status: 'ok', out: hostOut } : runState;
 
 	const eff = useMemo(() => {
 		const { compare: _saved, ...plain } = spec;
@@ -307,7 +351,19 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		return compareBlocker(plain, catalog);
 	}, [eff.spec, catalog]);
 	// The view is not part of the query: switching type or style never runs again.
-	const runKey = useMemo(() => specKey({ ...eff.spec, view: { type: 'TABLE' } }), [eff.spec]);
+	const runKey = useMemo(() => queryKey(eff.spec), [eff.spec]);
+	// ADZ-2806: rows of another query (the filters changed, the run not begun yet) are never drawn: they leave
+	// at once, and the dimmed skeleton stands in until the new answer comes. A host source is the page's.
+	const staleRows =
+		!hostOut &&
+		!!runState.out &&
+		runState.key !== undefined &&
+		runState.key !== runKey &&
+		!!transport &&
+		!!runFunction;
+	const state: RunState = staleRows
+		? { status: 'loading', key: runKey, replaced: true }
+		: shownState;
 	const effRef = useRef(eff);
 	effRef.current = eff;
 	const seq = useRef(0);
@@ -326,15 +382,26 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 				setForceBlocked(true);
 				setTimeout(() => setForceBlocked(false), FORCE_WINDOW_MS);
 			}
-			setState(s => ({ ...s, status: 'loading' }));
+			const qk = queryKey(effRef.current.spec);
+			setState(s =>
+				s.key === qk
+					? { ...s, status: 'loading' }
+					: { status: 'loading', key: qk, replaced: !!s.out || !!s.replaced },
+			);
 			const res = await runReport(transport, runFunction, effRef.current.spec, {
 				force: useForce,
 			});
 			if (id !== seq.current) return;
 			lastRunAt.current = Date.now();
 			setMore(undefined);
-			if (res.ok) setState({ status: 'ok', out: res });
-			else setState(s => ({ status: 'error', error: res.error, out: s.out }));
+			if (res.ok) setState({ status: 'ok', out: res, key: qk });
+			else
+				setState(s => ({
+					status: 'error',
+					error: res.error,
+					out: s.key === qk ? s.out : undefined,
+					key: qk,
+				}));
 		},
 		[transport, runFunction],
 	);
@@ -467,6 +534,7 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 				zoom: zoomable,
 				compareLabel: hasCompare ? compareLabel : undefined,
 				dropEmptySeries: source?.dropEmptySeries,
+				seriesKeys: seriesKeysOf(eff.spec, catalog),
 			}),
 			theme,
 		);
@@ -474,6 +542,8 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 		shown,
 		view,
 		theme,
+		eff.spec,
+		catalog,
 		catalog?.locale,
 		catalog?.currency,
 		compact,
@@ -703,7 +773,12 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 	const body = () => {
 		if (!out && (state.status === 'loading' || state.status === 'idle'))
 			return (
-				<div className="_rpState" aria-busy="true" aria-label="Loading">
+				<div
+					className="_rpState"
+					aria-busy="true"
+					aria-label="Loading"
+					style={state.replaced ? { opacity: 0.6 } : undefined}
+				>
 					<div className="_rpSkeleton" style={{ width: '100%' }} />
 				</div>
 			);
@@ -740,6 +815,11 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						href={countHref}
 						navigate={navigate}
 						compareLabel={hasCompare ? compareLabel : undefined}
+						better={measureBetter(
+							eff.spec,
+							catalog,
+							view.y?.[0] ?? measureColumns(shown)[0]?.key,
+						)}
 						periodsLine={
 							hasCompare
 								? comparePeriodsText(state.out?.period, state.out?.comparePeriod)
@@ -787,6 +867,13 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						<ActionQueue
 							rows={shown.rows as QueueRow[]}
 							busy={!!props.hostData?.busy}
+							error={queueError(props.hostData?.err)}
+							onRetry={() =>
+								props.onAction?.({
+									action: 'retry',
+									widget: props.defaultId ?? title,
+								})
+							}
 							maxRows={style.maxRows}
 							allHref={source?.moreLink?.path}
 							onRow={row =>
@@ -1162,6 +1249,11 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 						</div>
 					</div>
 					{descLine ? <div className="_rpDesc">{descLine}</div> : null}
+					{widenLine ? (
+						<div className="_rpDesc _rpWidenNote" role="note">
+							{widenLine}
+						</div>
+					) : null}
 					{modes && modesAction ? (
 						<div className="_rpModeRow">
 							{modesEl}
@@ -1495,6 +1587,7 @@ function Kpi({
 	compareLabel,
 	periodsLine,
 	zero,
+	better = 'UP',
 }: Readonly<{
 	out: ReportSuccess;
 	view: ReportView;
@@ -1507,6 +1600,8 @@ function Kpi({
 	compareLabel?: string;
 	/** ADZ-2412: the days shown and the days compared with (comparePeriodsText), under the change. */
 	periodsLine?: string;
+	/** ADZ-2815: which way is good for the main measure: the change is coloured by it. */
+	better?: 'UP' | 'DOWN' | 'NONE';
 }>) {
 	const ms = measureColumns(out);
 	const main = (view.y?.length ? ms.find(m => m.key === view.y![0]) : undefined) ?? ms[0];
@@ -1563,7 +1658,7 @@ function Kpi({
 				<div className="_rpMuted">{main.label ?? main.key}</div>
 				{delta ? (
 					<div className="_rpKpiCmp">
-						<div className={`_rpDelta _${delta.dir}`}>
+						<div className={`_rpDelta _${delta.dir} _${deltaTone(delta.dir, better)}`}>
 							<Icon
 								name={
 									delta.dir === 'up'
