@@ -217,7 +217,15 @@ export interface ReportDerived {
 	scale?: number;
 	difference?: [string, string];
 	percent?: [string, string];
+	/** ADZ-2815: which way is good for this measure (a KPI change is coloured by it); see `Better`. */
+	better?: Better;
 }
+
+/**
+ * ADZ-2815: which way of a measure is good. UP: more is better (leads), DOWN: less is better
+ * (a cost per lead), NONE: neither (spend). A KPI change is coloured by it (reportTone.ts).
+ */
+export type Better = 'UP' | 'DOWN' | 'NONE';
 
 export interface ReportGroupBy {
 	field: string;
@@ -413,6 +421,8 @@ export interface CatalogField {
 	labels?: Record<string, string>;
 	/** A local day with no time (R3). */
 	dateOnly?: boolean;
+	/** ADZ-2815: which way is good for this measure (a KPI change is coloured by it). */
+	better?: Better;
 }
 
 /**
@@ -538,6 +548,13 @@ export interface CatalogDefault {
 	 * dashboard (and a default shipped later is not added at the top). Missing = on the dashboard.
 	 */
 	onDashboard?: boolean;
+	/**
+	 * ADZ-2811: raised when the app changes where this default belongs (`onDashboard`). A stored
+	 * dashboard that has not seen this number yet applies `onDashboard` once to the unedited
+	 * widget that follows the default: false takes its tile off the dashboard and keeps it in the
+	 * library, so a user can add it back (that choice then stays).
+	 */
+	placementRev?: number;
 	/**
 	 * ADZ-2651: a widget over time. While the dashboard period is one day (Today, Yesterday) it
 	 * shows the last 30 days instead, since one day has no shape; every other period applies.

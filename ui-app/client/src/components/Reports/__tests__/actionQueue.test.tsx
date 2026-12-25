@@ -3,6 +3,8 @@
  * queue (ADZ-2652: the tabs Blockers and AI Actions with no counts, the top 5 of each by severity, one 116 px
  * button per row, All recommendations with no number), a table widget with a row
  * button that hands the row to the page, `widenTo`, and a host source that never calls the runner.
+ * ADZ-2806: while busy, grey row bars (no "Loading the queue..." text); the page's `err` or 20 s busy shows an
+ * error line with Try again, which hands `retry` to the page.
  */
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -18,7 +20,7 @@ jest.mock('../ui/ReportChart', () => ({
 	default: React.forwardRef(() => <div className="fakeChart" />),
 }));
 
-import { queueRows, severityClass } from '../ui/ActionQueue';
+import { ActionQueue, QUEUE_TIMEOUT_MS, queueRows, severityClass } from '../ui/ActionQueue';
 import { effectiveSpec } from '../reportSpecUtil';
 import { ReportWidgetView } from '../ui/ReportWidgetView';
 import { CatalogDefault, ReportCatalog } from '../reportTypes';
@@ -281,5 +283,137 @@ describe('a host source widget', () => {
 		});
 		expect(e.spec.filters).toEqual([{ field: 'period', period: 'TODAY' }]);
 		expect(e.skipped).toEqual([]);
+	});
+
+	const queueWidget = (hostData: any, actions: any[]) =>
+		act(() =>
+			root.render(
+				<ReportWidgetView
+					transport={transport}
+					runFunction="X.reportRun"
+					catalog={catalog}
+					spec={dflt.spec}
+					name="Today's action queue"
+					defaultId="actionQueue"
+					appDefault
+					hostData={hostData}
+					onAction={a => actions.push(a)}
+				/>,
+			),
+		);
+
+	test('ADZ-2806: busy: skeleton rows, no loading text, aria-busy', async () => {
+		queueWidget({ items: [], busy: true }, []);
+		await flush();
+		const q = document.body.querySelector('._rpQ') as HTMLElement;
+		const skel = q.querySelector('[aria-busy="true"]') as HTMLElement;
+		expect(skel).toBeTruthy();
+		expect(skel.querySelectorAll('._rpSkeleton').length).toBeGreaterThanOrEqual(3);
+		expect(q.textContent).not.toContain('Loading the queue');
+		expect(q.querySelector('[role="alert"]')).toBeNull();
+		// loaded: the rows, no skeleton
+		queueWidget({ items: many, busy: false }, []);
+		await flush();
+		expect(q.querySelector('._rpSkeleton')).toBeNull();
+		expect(q.querySelectorAll('._rpQRow').length).toBe(5);
+	});
+
+	test("ADZ-2806: the page's err shows an error line; Try again hands retry to the page", async () => {
+		const actions: any[] = [];
+		queueWidget({ items: [], busy: false, err: 'The sync service is down.' }, actions);
+		await flush();
+		const q = document.body.querySelector('._rpQ') as HTMLElement;
+		const alert = q.querySelector('[role="alert"]') as HTMLElement;
+		expect(alert.textContent).toContain('The sync service is down.');
+		expect(q.querySelector('._rpSkeleton')).toBeNull();
+		const btn = [...alert.querySelectorAll('button')].find(
+			b => b.textContent === 'Try again',
+		) as HTMLButtonElement;
+		act(() => btn.click());
+		expect(actions).toEqual([{ action: 'retry', widget: 'actionQueue' }]);
+		// an err that is not text: the plain line
+		queueWidget({ items: [], err: true }, actions);
+		await flush();
+		expect(q.querySelector('[role="alert"]')?.textContent).toContain(
+			'The queue could not be loaded.',
+		);
+		// cleared on the next load
+		queueWidget({ items: [], busy: true, err: '' }, actions);
+		await flush();
+		expect(q.querySelector('[role="alert"]')).toBeNull();
+		expect(q.querySelector('._rpSkeleton')).toBeTruthy();
+	});
+
+	test('ADZ-2806: busy for 20 s: the timeout line; Try again clears it and asks the page', async () => {
+		const actions: any[] = [];
+		queueWidget({ items: [], busy: true }, actions);
+		await flush();
+		const q = document.body.querySelector('._rpQ') as HTMLElement;
+		act(() => jest.advanceTimersByTime(QUEUE_TIMEOUT_MS - 1000));
+		expect(q.querySelector('[role="alert"]')).toBeNull();
+		act(() => jest.advanceTimersByTime(1000));
+		const alert = q.querySelector('[role="alert"]') as HTMLElement;
+		expect(alert.textContent).toContain('The queue is taking too long to load.');
+		expect(q.querySelector('._rpSkeleton')).toBeNull();
+		act(() => (alert.querySelector('button') as HTMLButtonElement).click());
+		expect(actions).toEqual([{ action: 'retry', widget: 'actionQueue' }]);
+		// cleared: the skeleton again, and a fresh 20 s
+		expect(q.querySelector('[role="alert"]')).toBeNull();
+		expect(q.querySelector('._rpSkeleton')).toBeTruthy();
+		act(() => jest.advanceTimersByTime(QUEUE_TIMEOUT_MS - 1000));
+		expect(q.querySelector('[role="alert"]')).toBeNull();
+		// the rows come: no timeout line ever
+		queueWidget({ items: many, busy: false }, actions);
+		await flush();
+		act(() => jest.advanceTimersByTime(QUEUE_TIMEOUT_MS * 2));
+		expect(q.querySelector('[role="alert"]')).toBeNull();
+		expect(q.querySelectorAll('._rpQRow').length).toBe(5);
+	});
+});
+
+describe('ADZ-2806: the ActionQueue timer', () => {
+	let host: HTMLElement;
+	let root: Root;
+	beforeEach(() => {
+		jest.useFakeTimers();
+		host = document.createElement('div');
+		document.body.appendChild(host);
+		root = createRoot(host);
+	});
+	afterEach(() => {
+		act(() => root.unmount());
+		host.remove();
+		jest.useRealTimers();
+	});
+	const draw = (props: { rows: any[]; busy?: boolean; error?: string }) =>
+		act(() =>
+			root.render(
+				<ActionQueue {...props} onRow={() => undefined} onRetry={() => undefined} />,
+			),
+		);
+
+	test('starts again when busy goes false or the rows change', () => {
+		draw({ rows: [], busy: true });
+		act(() => jest.advanceTimersByTime(QUEUE_TIMEOUT_MS - 5000));
+		// new rows while busy: a fresh 20 s
+		draw({ rows: rows.slice(0, 2), busy: true });
+		act(() => jest.advanceTimersByTime(QUEUE_TIMEOUT_MS - 5000));
+		expect(host.querySelector('[role="alert"]')).toBeNull();
+		// busy off and on again: a fresh 20 s
+		draw({ rows: rows.slice(0, 2), busy: false });
+		draw({ rows: rows.slice(0, 2), busy: true });
+		act(() => jest.advanceTimersByTime(QUEUE_TIMEOUT_MS - 1));
+		expect(host.querySelector('[role="alert"]')).toBeNull();
+		act(() => jest.advanceTimersByTime(1));
+		expect(host.querySelector('[role="alert"]')?.textContent).toContain('taking too long');
+		// rows of the tab stay drawn under a reload
+		expect(host.querySelectorAll('._rpQRow').length).toBe(1);
+	});
+
+	test('a blank page error reads the plain line', () => {
+		draw({ rows: [], error: '  ' });
+		expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+			'The queue could not be loaded.',
+		);
 	});
 });
