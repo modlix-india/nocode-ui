@@ -1,6 +1,6 @@
 import {
 	AbstractFunction,
-	DSLCompiler,
+	type DSLCompiler,
 	Event,
 	EventResult,
 	FunctionExecutionParameters,
@@ -51,9 +51,15 @@ const SIGNATURE = new FunctionSignature('KIRunText')
 		'# UIEngine.KIRunText\n\nWorks with the KIRun text language (the DSL) in the browser.\n\n## Parameters\n\n- **op** (String): `compile` (text to definition, the default), `decompile` (definition to text), `validate` (check text), `format` (reformat text) or `json` (any value in `definition` as indented JSON text, for showing it)\n- **text** (String): the DSL text, for `compile`, `validate` and `format`\n- **definition** (Object): the function definition JSON, for `decompile`; any value, for `json`\n\n## Events\n\n- **output**, always raised:\n  - `valid` (Boolean): false when the text or definition could not be read\n  - `text` (String or null): the DSL text (`decompile`, `format`)\n  - `definition` (Object or null): the definition JSON (`compile`); steps the text gives no position are laid out in columns by execution-plan level, so the graph view is readable\n  - `errors` (Array): `{line, col, message}` for each problem; `line` and `col` are 1-based, or null when the problem has no position\n  - `result` (Object): all of the above as one plain object, for `SetStore` (`Steps.<step>.output` itself is a Map and does not store as JSON)',
 	);
 
-function validationErrors(text: string): KIRunTextError[] {
+// The text language is used by few pages, so its compiler is loaded on the first call.
+async function loadCompiler(): Promise<typeof DSLCompiler> {
+	const { DSLCompiler } = await import('@fincity/kirun-js');
+	return DSLCompiler;
+}
+
+function validationErrors(dsl: typeof DSLCompiler, text: string): KIRunTextError[] {
 	try {
-		const result = DSLCompiler.validate(text);
+		const result = dsl.validate(text);
 		return result.errors.map(e => ({
 			line: e.line ?? null,
 			col: e.column ?? null,
@@ -70,10 +76,12 @@ export async function kirunText(
 	definition: any,
 ): Promise<{ valid: boolean; text: string | null; definition: any; errors: KIRunTextError[] }> {
 	const source = text ?? '';
+	let dsl: typeof DSLCompiler | undefined;
 	try {
+		if (op !== 'json') dsl = await loadCompiler();
 		switch (op) {
 			case 'validate': {
-				const errors = validationErrors(source);
+				const errors = validationErrors(dsl!, source);
 				return { valid: errors.length === 0, text: null, definition: null, errors };
 			}
 			case 'json':
@@ -89,7 +97,7 @@ export async function kirunText(
 			case 'format':
 				return {
 					valid: true,
-					text: await DSLCompiler.format(source),
+					text: await dsl!.format(source),
 					definition: null,
 					errors: [],
 				};
@@ -105,7 +113,7 @@ export async function kirunText(
 					};
 				return {
 					valid: true,
-					text: await DSLCompiler.decompile(definition),
+					text: await dsl!.decompile(definition),
 					definition: null,
 					errors: [],
 				};
@@ -114,13 +122,13 @@ export async function kirunText(
 				return {
 					valid: true,
 					text: null,
-					definition: await layoutDefinition(DSLCompiler.compile(source)),
+					definition: await layoutDefinition(dsl!.compile(source)),
 					errors: [],
 				};
 		}
 	} catch (err) {
 		// Compile and format throw on the first problem; validate reports them with positions.
-		const errors = op === 'decompile' ? [] : validationErrors(source);
+		const errors = op === 'decompile' || !dsl ? [] : validationErrors(dsl, source);
 		return {
 			valid: false,
 			text: null,

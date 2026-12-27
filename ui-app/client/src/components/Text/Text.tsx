@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, use, useCallback, useEffect, useRef, useState } from 'react';
 import {
 	PageStoreExtractor,
 	addListenerAndCallImmediatelyWithChildrenActivity,
@@ -10,6 +10,7 @@ import {
 	ComponentPropertyDefinition,
 	ComponentProps,
 } from '../../types/common';
+import { dateLibrary, loadDateLibrary } from '../../util/dateLibrary';
 import { formatString } from '../../util/stringFormat';
 import { processComponentStylePseudoClasses } from '../../util/styleProcessor';
 import { HelperComponent } from '../HelperComponents/HelperComponent';
@@ -151,6 +152,10 @@ function Text(props: Readonly<ComponentProps>) {
 
 	if (luxonFormat) numberFormattingOptions.luxonFormat = luxonFormat;
 
+	// luxon is fetched for the texts that use it, and the render waits here until it is in. The
+	// boundary in TextComponent, below, keeps that wait to this one text.
+	if (stringFormat === 'LUXON_FORMAT' && translatedText && !dateLibrary()) use(loadDateLibrary());
+
 	if (stringFormat !== 'STRING' && translatedText) {
 		translatedText = formatString(translatedText, stringFormat, numberFormattingOptions);
 	}
@@ -238,6 +243,21 @@ function Text(props: Readonly<ComponentProps>) {
 	);
 }
 
+/**
+ * A text in a luxon format gets a Suspense boundary of its own, so that waiting for luxon holds
+ * back this text and not whichever boundary is above it. The choice is made from the definition
+ * alone, so the server render and the browser build the same tree.
+ */
+function TextComponent(props: Readonly<ComponentProps>) {
+	if (props.definition?.properties?.stringFormat?.value !== 'LUXON_FORMAT')
+		return <Text {...props} />;
+	return (
+		<Suspense fallback={null}>
+			<Text {...props} />
+		</Suspense>
+	);
+}
+
 // Opt-in live region: POLITE is a status message, ASSERTIVE an error. Anything else adds nothing.
 export function announceProps(announce: string | undefined): Record<string, string> {
 	if (announce === 'POLITE') return { role: 'status', 'aria-live': 'polite' };
@@ -265,7 +285,7 @@ const component: Component = {
 	name: 'Text',
 	displayName: 'Text',
 	description: 'Text component',
-	component: Text,
+	component: TextComponent,
 	propertyValidation: (props: ComponentPropertyDefinition): Array<string> => [],
 	properties: propertiesDefinition,
 	styleComponent: TextStyle,
