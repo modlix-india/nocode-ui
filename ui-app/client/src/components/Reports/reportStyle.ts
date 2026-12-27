@@ -54,6 +54,8 @@ export const REPORT_VARS: Array<{ n: string; dn: string; dv: string; cp: string 
 		cp: '--rp-soft',
 	},
 	{ n: 'reportErrorColor', dn: 'Error Color', dv: '<errorColor>', cp: '--rp-error' },
+	// ADZ-2815: a KPI change for the better (less cost per lead, more leads).
+	{ n: 'reportSuccessColor', dn: 'Success Color', dv: '<successColor>', cp: '--rp-success' },
 	{ n: 'reportFont', dn: 'Font', dv: '<primaryFont>', cp: '--rp-font' },
 	{ n: 'reportTitleFont', dn: 'Title Font', dv: '<tertiaryFont>', cp: '--rp-title-font' },
 	{ n: 'reportNumberFont', dn: 'Big Number Font', dv: '<senaryFont>', cp: '--rp-kpi-font' },
@@ -183,6 +185,11 @@ export function reportCss(prefix: string): string {
 	${P} ._rpMode { flex: none; font: var(--rp-small-font); color: var(--rp-muted); background: transparent; border: none; border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 	${P} ._rpMode:hover { color: var(--rp-text); }
 	${P} ._rpMode._on { color: var(--rp-text); background: var(--rp-surface); font-weight: 600; box-shadow: 0 0 0 1px var(--rp-border); }
+	/* ADZ-2653: the modes and a button on one line that never wraps; on a narrow card the button keeps only its arrow (its words stay as its label). */
+	${P} ._rpModeRow { container-type: inline-size; display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; min-width: 0; }
+	${P} ._rpModeRow ._rpModes { margin: 0; flex: 0 1 auto; min-width: 0; max-width: none; }
+	${P} ._rpModeAct { flex: none; margin-left: auto; white-space: nowrap; }
+	@container (max-width: 460px) { ${P} ._rpModeActL { display: none; } ${P} ._rpModeAct { padding: 4px 6px; } ${P} ._rpModeRow ._rpMode { padding: 5px 7px; } }
 	${P} ._rpSub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 12px 4px; min-height: 18px; }
 	${P} ._rpChip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 12px; background: var(--rp-soft); font: var(--rp-small-font); }
 	${P} ._rpChip button { border: none; background: transparent; cursor: pointer; padding: 0 4px; color: var(--rp-muted); }
@@ -342,7 +349,8 @@ export function reportCss(prefix: string): string {
 	${P} ._rpLinkTile { border-radius: 6px; }
 	${P} ._rpLinkTile:hover ._rpKpiValue { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 	${P} ._rpDelta { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 10px; background: var(--rp-soft); font: var(--rp-small-font); }
-	${P} ._rpDelta._down { color: var(--rp-error); }
+	${P} ._rpDelta._bad { color: var(--rp-error); }
+	${P} ._rpDelta._good { color: var(--rp-success); }
 	${P} ._rpFoot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 12px 10px; }
 	${P} ._rpLinkBtn { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 4px 2px; cursor: pointer; color: var(--rp-accent); font: var(--rp-small-font); font-weight: 600; }
 	${P} ._rpLinkBtn:hover { text-decoration: underline; }
@@ -413,6 +421,7 @@ export function reportCss(prefix: string): string {
 	${P} ._rpSwitch input:checked + span { background: var(--rp-accent); }
 	${P} ._rpSwitch input:checked + span::after { transform: translateX(14px); }
 	${P} ._rpSwitch input:focus-visible + span { outline: 2px solid var(--rp-accent); outline-offset: 2px; }
+	${P} ._rpSwitchText { font-style: normal; }
 	@media (max-width: 1100px) {
 		${P} ._rpEditor._shelves { grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); }
 		${P} ._rpEditor._shelves ._rpEditorSide { grid-column: 1 / -1; }

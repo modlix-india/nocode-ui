@@ -289,6 +289,18 @@ function fmtDate(iso: string | undefined): string {
 	return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** ADZ-2815: date field labels that name no more than the bucket does ("by day of day"). */
+const DATE_WORDS = new Set(['day', 'week', 'month', 'quarter', 'year', 'date']);
+
+function upperFirst(s: string): string {
+	return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+/** "platform leads" -> "platform lead": the last word without a plural s ("clicks", not "class"). */
+function singular(s: string): string {
+	return s.replace(/([^s])s$/i, (m, c) => (/[iu]$/i.test(c) ? m : c));
+}
+
 /** A spec in plain words: "Count of bookings by RM, this quarter". */
 export function describeSpec(spec: ReportSpec, catalog?: ReportCatalog): string {
 	const src = catalog?.sources?.[spec.source];
@@ -307,23 +319,34 @@ export function describeSpec(spec: ReportSpec, catalog?: ReportCatalog): string 
 		return `Count of ${recordsLabel({ source: spec.source, segment: m.segment ?? spec.segment }, catalog)}`;
 	};
 	const m = spec.measures[0];
-	// A rate drawn alone: "Count of converted EOIs out of count of EOIs".
+	// A share drawn alone (a percent, or a count of some records over a count of records): "Count
+	// of converted EOIs out of count of EOIs". ADZ-2815: any other ratio is not a share: "Spend per
+	// platform lead" for two sums, else "... divided by ...".
 	const shown =
 		spec.view.y?.length === 1 ? spec.derived?.find(d => d.as === spec.view.y![0]) : undefined;
 	const pair = shown?.ratio ?? shown?.percent;
 	const byKey = (k: string) => spec.measures!.find(x => x.as === k);
 	let text: string;
-	if (pair && byKey(pair[0]) && byKey(pair[1]))
-		text = `${phrase(byKey(pair[0])!)} out of ${lowerFirst(phrase(byKey(pair[1])!))}`;
-	else {
+	if (pair && byKey(pair[0]) && byKey(pair[1])) {
+		const a = byKey(pair[0])!;
+		const b = byKey(pair[1])!;
+		if (!shown?.ratio || (a.fn === 'COUNT' && b.fn === 'COUNT'))
+			text = `${phrase(a)} out of ${lowerFirst(phrase(b))}`;
+		else if (a.fn === 'SUM' && b.fn === 'SUM' && !shown.scale)
+			text = `${upperFirst(field(a.field ?? ''))} per ${singular(field(b.field ?? ''))}`;
+		else text = `${phrase(a)} divided by ${lowerFirst(phrase(b))}`;
+	} else {
 		text = phrase(m);
 		if (spec.measures.length > 1) text += ` and ${spec.measures.length - 1} more`;
 	}
 	const g = spec.groupBy?.[0];
 	if (g) {
 		const dim = src?.fields?.[g.field]?.label ?? g.field;
+		// ADZ-2815: "by day", not "by day of day": a date field named for a bucket or "Date" says nothing more.
+		const bucketWord = g.bucket ? BUCKET_LABELS[g.bucket].toLowerCase() : '';
+		const plainDate = DATE_WORDS.has(String(dim).trim().toLowerCase());
 		text += g.bucket
-			? ` by ${BUCKET_LABELS[g.bucket].toLowerCase()} of ${lowerFirst(dim)}`
+			? ` by ${bucketWord}${plainDate ? '' : ` of ${lowerFirst(dim)}`}`
 			: ` by ${dim}`;
 		const c = spec.groupBy?.[1];
 		if (c) text += ` and ${src?.fields?.[c.field]?.label ?? c.field}`;

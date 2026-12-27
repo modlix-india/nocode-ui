@@ -217,7 +217,15 @@ export interface ReportDerived {
 	scale?: number;
 	difference?: [string, string];
 	percent?: [string, string];
+	/** ADZ-2815: which way is good for this measure (a KPI change is coloured by it); see `Better`. */
+	better?: Better;
 }
+
+/**
+ * ADZ-2815: which way of a measure is good. UP: more is better (leads), DOWN: less is better
+ * (a cost per lead), NONE: neither (spend). A KPI change is coloured by it (reportTone.ts).
+ */
+export type Better = 'UP' | 'DOWN' | 'NONE';
 
 export interface ReportGroupBy {
 	field: string;
@@ -413,6 +421,8 @@ export interface CatalogField {
 	labels?: Record<string, string>;
 	/** A local day with no time (R3). */
 	dateOnly?: boolean;
+	/** ADZ-2815: which way is good for this measure (a KPI change is coloured by it). */
+	better?: Better;
 }
 
 /**
@@ -491,6 +501,14 @@ export interface CatalogSource {
 	/** ADZ-2716: a TABLE shows the muted value of another column under a column's value: `{name: 'sub'}`. */
 	stack?: Record<string, string>;
 	/**
+	 * ADZ-2744: a text column whose first row is the line under the widget's title, in place of the
+	 * default's fixed subtitle (which stays while there are no rows). The source then says itself which days
+	 * it covers, so the footer and the exports leave out the period's own label.
+	 */
+	noteColumn?: string;
+	/** ADZ-2744: a chart over this source leaves out a series with no value in any row (0 is a value). */
+	dropEmptySeries?: boolean;
+	/**
 	 * ADZ-2716: the PAGE holds this source's rows (the Dashboard component's `hostData`, rows at
 	 * `hostData.items`), loaded by the page's own events, so the widget never calls the runner. The
 	 * page owns what its buttons open (the Dashboard component's `onAction`). Never offered as report data.
@@ -531,6 +549,13 @@ export interface CatalogDefault {
 	 */
 	onDashboard?: boolean;
 	/**
+	 * ADZ-2811: raised when the app changes where this default belongs (`onDashboard`). A stored
+	 * dashboard that has not seen this number yet applies `onDashboard` once to the unedited
+	 * widget that follows the default: false takes its tile off the dashboard and keeps it in the
+	 * library, so a user can add it back (that choice then stays).
+	 */
+	placementRev?: number;
+	/**
 	 * ADZ-2651: a widget over time. While the dashboard period is one day (Today, Yesterday) it
 	 * shows the last 30 days instead, since one day has no shape; every other period applies.
 	 */
@@ -545,6 +570,13 @@ export interface CatalogDefault {
 	 * for the session. `subtitle` replaces the default's line while the mode is on.
 	 */
 	modes?: CatalogMode[];
+	/**
+	 * ADZ-2653: a button at the right end of the modes row (the widget's second header line), for
+	 * example "View full Analytics". A press goes to the page (the Dashboard's `onAction`, action
+	 * `all`, with `path` as `href`); without a page handler it opens `path`. While it is there the
+	 * source's own "View all" link under the rows is not shown.
+	 */
+	modesAction?: { label: string; path?: string };
 }
 
 export interface CatalogMode {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Icon } from './common';
 
 /**
@@ -9,6 +9,9 @@ import { Icon } from './common';
  * the top `maxRows` (5) of its own kind by severity. No tab and no button carries a count: the button reads
  * "All recommendations" and opens the Recommendations page. Blockers is the first tab; when there is no
  * blocker but there are AI actions, AI Actions opens first, until a tab is picked.
+ * ADZ-2806 (24 Dec): while the page loads the rows, grey row bars (the `_rpSkeleton` look) stand in for them;
+ * a failed load (the page's `err`) or one still busy after QUEUE_TIMEOUT_MS shows an error line with
+ * "Try again", which asks the page to load the queue again.
  */
 
 export interface QueueRow {
@@ -26,6 +29,12 @@ export interface QueueRow {
 type Pill = 'B' | 'A';
 
 export const QUEUE_DEFAULT_ROWS = 5;
+
+/** ADZ-2806: a queue still busy after this long shows the timeout line with Try again. */
+export const QUEUE_TIMEOUT_MS = 20000;
+export const QUEUE_TIMEOUT_TEXT = 'The queue is taking too long to load.';
+export const QUEUE_ERROR_TEXT = 'The queue could not be loaded.';
+const SKELETON_ROWS = 4;
 
 /** The severity word of a row as a class suffix: critical, high, opportunity or housekeeping. */
 export function severityClass(attention: string | undefined): string {
@@ -53,6 +62,8 @@ export function ActionQueue({
 	allHref,
 	onRow,
 	onAll,
+	error,
+	onRetry,
 }: Readonly<{
 	rows: QueueRow[];
 	busy?: boolean;
@@ -60,8 +71,34 @@ export function ActionQueue({
 	allHref?: string;
 	onRow: (row: QueueRow) => void;
 	onAll?: (href: string) => void;
+	/** ADZ-2806: the page's load failure (its text; blank: a plain "could not be loaded"). */
+	error?: string;
+	/** ADZ-2806: "Try again" on the error line: the page loads the queue again. */
+	onRetry?: () => void;
 }>) {
 	const [picked, setPicked] = useState<Pill | undefined>(undefined);
+	// ADZ-2806: busy for QUEUE_TIMEOUT_MS with no change: the timeout line. The timer starts again when busy
+	// goes false, the rows change or Try again is pressed.
+	const [timedOut, setTimedOut] = useState(false);
+	const [retries, setRetries] = useState(0);
+	const rowsSig = useMemo(
+		() => rows.map(r => `${r.qt ?? ''}|${r.rank ?? ''}|${r.title ?? ''}`).join('\n'),
+		[rows],
+	);
+	useEffect(() => {
+		setTimedOut(false);
+		if (!busy) return;
+		const h = setTimeout(() => setTimedOut(true), QUEUE_TIMEOUT_MS);
+		return () => clearTimeout(h);
+	}, [busy, rowsSig, retries]);
+	let failed: string | undefined;
+	if (error) failed = error.trim() || QUEUE_ERROR_TEXT;
+	else if (timedOut) failed = QUEUE_TIMEOUT_TEXT;
+	const retry = () => {
+		setTimedOut(false);
+		setRetries(n => n + 1);
+		onRetry?.();
+	};
 	const has = useMemo(
 		() => ({ B: rows.some(r => r.qt === 'B'), A: rows.some(r => r.qt === 'A') }),
 		[rows],
@@ -76,9 +113,32 @@ export function ActionQueue({
 		['A', 'AI Actions'],
 	];
 	let empty = 'Nothing needs action right now.';
-	if (busy) empty = 'Loading the queue...';
-	else if (rows.length)
-		empty = pill === 'B' ? 'No blockers right now.' : 'No AI actions right now.';
+	if (rows.length) empty = pill === 'B' ? 'No blockers right now.' : 'No AI actions right now.';
+	let state: React.ReactNode = null;
+	if (failed)
+		state = (
+			<div className="_rpState" role="alert">
+				<span className="_rpError">{failed}</span>
+				{onRetry ? (
+					<button type="button" className="_rpBtn" onClick={retry}>
+						Try again
+					</button>
+				) : null}
+			</div>
+		);
+	else if (busy && !shown.length)
+		state = (
+			<div className="_rpQSkel" aria-busy="true" aria-label="Loading the queue">
+				{Array.from({ length: SKELETON_ROWS }, (_, i) => (
+					<div
+						key={i}
+						className="_rpSkeleton"
+						style={{ flex: 'none', minHeight: 0, height: 52, marginBottom: 8 }}
+					/>
+				))}
+			</div>
+		);
+	else if (!shown.length) state = <div className="_rpState _rpMuted">{empty}</div>;
 	return (
 		<div className="_rpQ">
 			<div className="_rpQBar">
@@ -131,7 +191,7 @@ export function ActionQueue({
 						</button>
 					</div>
 				))}
-				{!shown.length ? <div className="_rpState _rpMuted">{empty}</div> : null}
+				{state}
 			</div>
 		</div>
 	);

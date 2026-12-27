@@ -1,4 +1,4 @@
-import { DateTime } from 'luxon';
+import { dateLibrary } from './dateLibrary';
 
 const MONTHS = [
 	'January',
@@ -477,7 +477,11 @@ const FORMATTING_FUNCTIONS = new Map<string, (str: string, additionalProps?: any
 				if (isNaN(pi)) return str;
 				const fmt = additionalProps?.luxonFormat;
 				if (!fmt) return str;
-				return DateTime.fromSeconds(pi).toFormat(fmt);
+				// luxon is loaded on demand: the caller waits for loadDateLibrary() first, as
+				// Text does. Until then the text comes back as it is.
+				const luxon = dateLibrary();
+				if (!luxon) return str;
+				return luxon.DateTime.fromSeconds(pi).toFormat(fmt);
 			} catch (e) {
 				console.error(e);
 			}

@@ -1576,7 +1576,7 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 											checked={pinNew}
 											onChange={e => setPinNew(e.target.checked)}
 										/>
-										On dashboard
+										Also put on the dashboard
 									</label>
 								) : undefined
 							}
@@ -1703,7 +1703,7 @@ export function LibraryList({
 									<button
 										type="button"
 										className="_rpBtn"
-										onClick={() => apply(d => addToDashboard(d, id))}
+										onClick={() => apply(d => addToDashboard(d, id, catalog))}
 									>
 										Add to dashboard
 									</button>

@@ -2,6 +2,7 @@ import { duplicate } from '@fincity/kirun-js';
 import { setData } from '../../context/StoreContext';
 import { AlertPermission, CallAlerts } from './alerts';
 import { getAuthWatch, inDesigner } from './auth';
+import { setCallUpProbe } from './callUp';
 import {
 	CredentialError,
 	callServerFunction,
@@ -410,6 +411,9 @@ function sameState(a: CallState, b: CallState): boolean {
 }
 
 const IN_CALL = new Set(['ringing', 'connected']);
+
+// LZT-3118: the release check never reloads a tab while a call is up in it.
+setCallUpProbe(() => !!active && IN_CALL.has(active.state.status));
 
 /** Which ended call a state shows, so a tab can tell "that same ended call" from a new one. */
 function endedKey(state: CallState): string {
