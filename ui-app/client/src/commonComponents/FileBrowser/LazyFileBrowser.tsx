@@ -3,9 +3,11 @@ import { usedComponents } from '../../App/usedComponents';
 import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { imageURLForFile } from '.';
+import { MESSAGE_TYPE, addMessage } from '../../App/Messages/Messages';
 import { LOCAL_STORE_PREFIX } from '../../constants';
 import { getDataFromPath } from '../../context/StoreContext';
 import { shortUUID } from '../../util/shortUUID';
+import { uploadFailureMessage } from './uploadFailure';
 
 const RESIZABLE_EXT = new Set<string>(['jpg', 'jpeg', 'jpe', 'png']);
 
@@ -36,7 +38,12 @@ async function uploadFile(
 			formData.append('file', f);
 			try {
 				await axios.post(url, formData, { headers });
-			} catch (e) {}
+			} catch (e) {
+				// Each failed file says so; the rest still go up (CXZ-2254).
+				console.error('Upload failed:', f.name, f.size, e);
+				const message = uploadFailureMessage(f, e);
+				if (message) addMessage(MESSAGE_TYPE.ERROR, message, true, '', { sticky: true });
+			}
 		}
 	} catch (e) {
 	} finally {
