@@ -56,7 +56,8 @@ import { CraftRenderer } from './components/CraftRenderer';
 import { InlineDataRenderer } from './components/InlineDataRenderer';
 import AttachmentThumb from './components/AttachmentThumb';
 import { Attachment, splitTurnAttachments, toChatAttachments } from './attachments';
-import { SavedObject, isBuilderObject, savedNoticeLines } from './savedNotice';
+import { SavedNotice } from './components/SavedNotice';
+import { SavedObject, isBuilderObject } from './savedNotice';
 import { newSteerId, postSteer } from './steer';
 import { NOT_SEEN, sessionChange } from './sessionWatch';
 import { PendingDraftBar } from './components/PendingDraftBar';
@@ -3906,33 +3907,6 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 							</button>
 						)}
 						<div className="_promptTopRight">
-							{savedObjects.length > 0 && (
-								<div className="_promptSavedNotice">
-									{/* The asymmetry made visible, and it is two asymmetries, not one.
-						    A drafted write is reviewable and waits for Publish; a live one
-						    is already in front of everyone. Collapsing them into a single
-						    "saved" line was the more alarming of the two claims applied to
-						    both. */}
-									<i className="fa fa-circle-info" aria-hidden="true" />
-									<span>
-										{savedNoticeLines(savedObjects).map((line, i) => (
-											<React.Fragment key={line}>
-												{i > 0 && <br />}
-												{line}
-											</React.Fragment>
-										))}
-									</span>
-									<button
-										type="button"
-										className="_promptSavedDismiss"
-										title="Dismiss"
-										onClick={() => setSavedObjects([])}
-									>
-										<i className="fa fa-xmark" aria-hidden="true" />
-									</button>
-								</div>
-							)}
-							{/* After the draft bar and the saved notice: the panels about what was saved come first, then the offer to look at it. */}
 							{enablePreview && previewTarget && !previewOpen && (
 								<button
 									className="_promptPreviewOpenButton"
@@ -3981,6 +3955,12 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 						</div>
 					</div>
 				)}
+
+				<SavedNotice
+					objects={savedObjects}
+					draftMode={toDraftMode(draftMode)}
+					onDismiss={() => setSavedObjects([])}
+				/>
 
 				<div
 					className="_promptMessages"

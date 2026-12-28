@@ -347,6 +347,8 @@ export function SceneSurface(props: Readonly<SceneSurfaceProps>) {
 			}
 		}
 
+		handle.frame.seconds = (progress * Math.max(1, d.timeline.duration)) / 1000;
+		handle.frame.pointer = easedRef.current;
 		if (d.timeline.tracks.length) applyTimeline(handle, d, progress);
 
 		hooksRef.current.onFrameExtra?.(handle, ctx, delta);

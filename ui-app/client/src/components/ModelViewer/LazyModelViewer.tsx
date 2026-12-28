@@ -14,7 +14,7 @@ import { attachEnvironment, attachModels } from '../util/three/modelLoader';
 import { colorOr, resolveThemeColor, schemePalette } from '../util/three/themeColor';
 import { resolveSceneDocument } from '../util/three/sceneDocument';
 import { modelViewerDocument } from '../util/three/componentScenes';
-import { parseColor, type SceneHandle } from '../util/three/sceneRuntime';
+import { parseColor, updateModels, type SceneHandle } from '../util/three/sceneRuntime';
 import type { ThreeBundle } from '../util/three/threeLoader';
 import useDefinition from '../util/useDefinition';
 import { propertiesDefinition, stylePropertiesDefinition } from './modelViewerProperties';
@@ -195,9 +195,11 @@ export default function LazyModelViewer(props: Readonly<ComponentProps>) {
 					applyHighlight(selectedRef.current);
 					fireEvent(onModelLoad, { objectIds: loaded });
 				}
+				ctx.redraw();
 			});
 			env.promise.then(({ errors }) => {
 				for (const e of errors) fireEvent(onError, { error: e });
+				ctx.redraw();
 			});
 
 			let orbit: any = null;
@@ -224,24 +226,25 @@ export default function LazyModelViewer(props: Readonly<ComponentProps>) {
 		[doc, fireEvent, onError, onModelLoad, applyHighlight],
 	);
 
-	const onFrameExtra = useCallback((handle: SceneHandle, _ctx: any, delta: number) => {
-		const live = liveRef.current;
-		const orbit = controlsRef.current;
-		if (orbit) {
-			orbit.autoRotate = !!live.autoRotate;
-			orbit.autoRotateSpeed = live.autoRotateSpeed ?? 2;
-			// Required every frame when damping or autoRotate is on; without it
-			// the controls look inert and autoRotate never moves at all.
-			orbit.update();
-		} else if (live.autoRotate) {
-			// No controls, but still asked to turn. Rotate the model itself.
-			const model = handle.objects.get('model');
-			if (model) model.rotation.y += (live.autoRotateSpeed ?? 2) * 0.01745 * delta;
-		}
-		for (const mixer of handle.mixers) {
-			mixer.update(delta * (typeof live.speed === 'number' ? live.speed : 1));
-		}
-	}, []);
+	const onFrameExtra = useCallback(
+		(handle: SceneHandle, _ctx: any, delta: number) => {
+			const live = liveRef.current;
+			const orbit = controlsRef.current;
+			if (orbit) {
+				orbit.autoRotate = !!live.autoRotate;
+				orbit.autoRotateSpeed = live.autoRotateSpeed ?? 2;
+				// Required every frame when damping or autoRotate is on; without it
+				// the controls look inert and autoRotate never moves at all.
+				orbit.update();
+			} else if (live.autoRotate) {
+				// No controls, but still asked to turn. Rotate the model itself.
+				const model = handle.objects.get('model');
+				if (model) model.rotation.y += (live.autoRotateSpeed ?? 2) * 0.01745 * delta;
+			}
+			updateModels(handle, doc, delta * (typeof live.speed === 'number' ? live.speed : 1));
+		},
+		[doc],
+	);
 
 	const picking = useMemo(() => {
 		if (!onMeshClick && !onMeshHover && !bindingPath) return undefined;
