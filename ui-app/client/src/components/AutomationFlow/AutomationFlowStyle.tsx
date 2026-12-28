@@ -259,6 +259,7 @@ ${PREFIX} ._afChangedBadge { color: var(--_afAccent); }
 ${PREFIX} ._afCard._run_skipped, ${PREFIX} ._afCard._run_notYet { opacity: 0.6; }
 ${PREFIX} ._afCard._run_done::before, ${PREFIX} ._afCard._run_heard::before, ${PREFIX} ._afCard._run_answered::before { background: var(--_afDone); border-color: var(--_afDone); }
 ${PREFIX} ._afCard._run_waiting::before { background: var(--_afWaiting); border-color: var(--_afWaiting); }
+${PREFIX} ._afCard._run_cancelled::before { background: var(--_afInkMuted); border-color: var(--_afInkMuted); }
 ${PREFIX} ._afCard._run_failed::before { background: var(--_afFailed); border-color: var(--_afFailed); }
 
 ${PREFIX} ._afCardTools { display: flex; gap: 2px; padding: 6px 6px 0 0; flex-shrink: 0; }
