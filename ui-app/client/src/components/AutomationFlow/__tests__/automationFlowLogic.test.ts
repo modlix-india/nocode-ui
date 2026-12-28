@@ -470,6 +470,31 @@ describe('run state', () => {
 		expect(runWords(cardRun(v, 'step2'))).toMatch(/^Waiting until 21 Nov/);
 	});
 
+	it('a step still open when the run ended says it stopped, not that it waits (LZT-3154)', () => {
+		const log = [
+			{ node: 'send', status: 'DONE', at: '2026-12-28T08:42:00Z' },
+			{
+				node: 'hold',
+				status: 'WAITING',
+				at: '2026-12-28T08:42:00Z',
+				until: '2026-12-31T19:00:00Z',
+			},
+			{ node: 'again', status: 'RETRY', at: '2026-12-28T08:42:00Z' },
+		];
+		for (const status of ['CANCELLED', 'FAILED', 'DONE']) {
+			const v = runView({ status, log: [...log, { status, at: '2026-12-28T09:00:00Z' }] })!;
+			expect(cardRun(v, 'hold')?.state).toBe('cancelled');
+			expect(runWords(cardRun(v, 'hold'))).toBe('Stopped while waiting');
+			expect(runWords(cardRun(v, 'hold'), true)).toBe('Stopped while waiting');
+			expect(runWords(cardRun(v, 'again'))).toBe('Stopped');
+			expect(cardRun(v, 'send')?.state).toBe('done');
+			expect(cardRun(v, 'later')?.state).toBe('skipped');
+		}
+		const going = runView({ status: 'WAITING', log })!;
+		expect(runWords(cardRun(going, 'hold'))).toMatch(/^Waiting until /);
+		expect(runWords(cardRun(going, 'again'))).toBe('Running');
+	});
+
 	it('groups check issues by node', () => {
 		expect(
 			issuesByNode({
