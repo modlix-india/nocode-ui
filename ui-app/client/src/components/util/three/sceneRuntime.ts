@@ -26,7 +26,20 @@ export interface SceneHandle {
 	/** Shader id to its ShaderMaterial, so tracks can write uniforms. */
 	materials: Map<string, any>;
 	mixers: any[];
+	/** Parts that turn toward the pointer, registered as their model loads. */
+	followers: Follower[];
+	/** This frame's timeline position and eased pointer, for whatever drives models. */
+	frame: { seconds: number; pointer: { x: number; y: number } };
 	dispose: () => void;
+}
+
+export interface Follower {
+	node: any;
+	/** Degrees at the edge of the pointer's range. */
+	yaw: number;
+	pitch: number;
+	/** Where the animation left the part, before the turn was added. */
+	base?: any;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -377,6 +390,12 @@ export function buildCamera(three: ThreeBundle, doc: SceneDocument, aspect: numb
 			: new T.PerspectiveCamera(c.fov, aspect, c.near, c.far);
 	camera.position.set(c.position[0], c.position[1], c.position[2]);
 	camera.lookAt(new T.Vector3(c.target[0], c.target[1], c.target[2]));
+	if (c.type === 'perspective' && c.minAspect > 0) {
+		// Read by resizeCamera, which needs the authored angle to start from.
+		camera.userData.fit = { fov: c.fov, minAspect: c.minAspect };
+		(camera as any).fov = fovForAspect(c.fov, aspect, c.minAspect);
+		camera.updateProjectionMatrix();
+	}
 	return camera;
 }
 
@@ -435,6 +454,8 @@ export function buildScene(three: ThreeBundle, doc: SceneDocument, aspect: numbe
 		objects,
 		materials,
 		mixers: [],
+		followers: [],
+		frame: { seconds: 0, pointer: { x: 0, y: 0 } },
 		dispose: () => {
 			for (const d of disposables) {
 				try {
@@ -547,6 +568,36 @@ export function applyTimeline(handle: SceneHandle, doc: SceneDocument, progress:
 	}
 }
 
+/**
+ * Advance every loaded model by one frame, then turn its followers.
+ *
+ * A document whose timeline also has tracks is one performance told in two
+ * places: the clip moves the figure, the tracks move its lights. They only stay
+ * together if both read the same clock. A mixer counting its own deltas starts
+ * when the download ends, so it would run late by however long that took.
+ */
+export function updateModels(handle: SceneHandle, doc: SceneDocument, delta: number): void {
+	// Put each part back where the animation had it. The mixer skips a write
+	// when a value has not changed, so a part that is holding still would keep
+	// last frame's turn and gain another one on top, every frame.
+	for (const f of handle.followers) if (f.base) f.node.quaternion.copy(f.base);
+
+	const locked = doc.timeline.driver === 'time' && doc.timeline.tracks.length > 0;
+	for (const mixer of handle.mixers) {
+		if (locked) mixer.setTime(handle.frame.seconds);
+		else mixer.update(delta);
+	}
+
+	const { x, y } = handle.frame.pointer;
+	for (const f of handle.followers) {
+		if (f.base) f.base.copy(f.node.quaternion);
+		else f.base = f.node.quaternion.clone();
+		f.node.rotateY(x * f.yaw * DEG);
+		// Pointer y grows upward; a positive turn about X looks down.
+		f.node.rotateX(-y * f.pitch * DEG);
+	}
+}
+
 /** Per-frame uniforms every shader can rely on. */
 export function updateSharedUniforms(
 	handle: SceneHandle,
@@ -580,6 +631,18 @@ export function updateSharedUniforms(
 	}
 }
 
+/**
+ * The vertical field of view that keeps `minAspect`'s width in frame.
+ *
+ * A perspective camera holds its height, so a narrow canvas crops the sides.
+ * Below `minAspect` the view widens instead, by exactly enough that what
+ * reached the edges at `minAspect` still reaches them.
+ */
+export function fovForAspect(fov: number, aspect: number, minAspect: number): number {
+	if (!(minAspect > 0) || !(aspect > 0) || aspect >= minAspect) return fov;
+	return (2 * Math.atan((Math.tan((fov * DEG) / 2) * minAspect) / aspect)) / DEG;
+}
+
 /** Resize a camera for a new aspect ratio. */
 export function resizeCamera(camera: any, width: number, height: number): void {
 	const aspect = height > 0 ? width / height : 1;
@@ -593,6 +656,8 @@ export function resizeCamera(camera: any, width: number, height: number): void {
 		camera.bottom = -1;
 	} else {
 		camera.aspect = aspect;
+		const fit = camera.userData?.fit;
+		if (fit) camera.fov = fovForAspect(fit.fov, aspect, fit.minAspect);
 	}
 	camera.updateProjectionMatrix?.();
 }
