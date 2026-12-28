@@ -2619,8 +2619,11 @@ export default function PromptStyle({
 			display: flex;
 			align-items: flex-start;
 			gap: 8px;
+			flex-shrink: 0;
+			box-sizing: border-box;
+			width: calc(100% - 32px);
 			max-width: 768px;
-			margin: 0 auto 8px;
+			margin: 4px auto 8px;
 			padding: 8px 12px;
 			border-radius: 8px;
 			font-size: 12px;
@@ -2629,10 +2632,24 @@ export default function PromptStyle({
 			color: ${t('promptNoticeFontColor', '#92400e')};
 		}
 
-		${PREFIX} ._promptSavedNotice > span {
+		${PREFIX} ._promptSavedNotice > i {
+			line-height: inherit;
+		}
+
+		${PREFIX} ._promptSavedText {
 			flex: 1;
 			min-width: 0;
 			word-break: break-word;
+		}
+
+		${PREFIX} ._promptSavedDetails {
+			padding: 0;
+			border: none;
+			background: transparent;
+			color: inherit;
+			font: inherit;
+			text-decoration: underline;
+			cursor: pointer;
 		}
 
 		${PREFIX} ._promptSavedDismiss {
