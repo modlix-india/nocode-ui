@@ -34,6 +34,10 @@ export interface CardRun {
 
 const FINISHED = new Set(['DONE', 'FAILED', 'CANCELLED']);
 
+/** What a step says when the run ended while it was still open (LZT-3154). */
+const STOPPED_WAITING = 'Stopped while waiting';
+const STOPPED = 'Stopped';
+
 function stateOf(e: RunLogEntry): CardRunState {
 	switch (String(e.status).toUpperCase()) {
 		case 'DONE':
@@ -100,6 +104,15 @@ export function runView(run: AutomationRun | undefined): RunView | undefined {
 			c.until = w.until;
 		if (!c) byNode[node] = { state: 'waiting', until: w?.until };
 	}
+	// LZT-3154: stopping a run logs nothing for the steps still open in it, so their last line is the wait.
+	const finished = FINISHED.has(String(run.status ?? '').toUpperCase());
+	if (finished)
+		for (const [node, c] of Object.entries(byNode)) {
+			if (c.state === 'waiting')
+				byNode[node] = { ...c, state: 'cancelled', note: STOPPED_WAITING };
+			else if (c.state === 'running')
+				byNode[node] = { ...c, state: 'cancelled', note: STOPPED };
+		}
 	const questions: Record<string, string> = {};
 	for (const [k, o] of Object.entries(run.context?.steps ?? {}))
 		if (typeof (o as any)?.question === 'string' && (o as any).question.trim())
@@ -109,7 +122,7 @@ export function runView(run: AutomationRun | undefined): RunView | undefined {
 		branches,
 		questions,
 		startedAt: log[0]?.at,
-		finished: FINISHED.has(String(run.status ?? '').toUpperCase()),
+		finished,
 		held: run.held || undefined,
 		ended: run.outcome ? endedWords(run) : undefined,
 		endedAt: run.outcome ? log[log.length - 1]?.at : undefined,
@@ -162,7 +175,11 @@ export function shortTime(v: string | number | undefined): string {
 /** The words a card shows for its run state; `ask` for a question step (LZT-3075). */
 export function runWords(c: CardRun | undefined, ask?: boolean): string {
 	if (!c) return '';
-	if (c.note) return c.at && c.state !== 'waiting' ? `${c.note}, ${shortTime(c.at)}` : c.note;
+	// A stopped step's `at` is when its wait began, not when it stopped.
+	if (c.note)
+		return c.at && c.state !== 'waiting' && c.state !== 'cancelled'
+			? `${c.note}, ${shortTime(c.at)}`
+			: c.note;
 	switch (c.state) {
 		case 'answered':
 			return `Answered: ${c.answer ?? ''}${c.at ? `, ${shortTime(c.at)}` : ''}`;
