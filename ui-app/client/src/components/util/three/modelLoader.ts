@@ -128,6 +128,23 @@ function disposeSubtree(root: any) {
 }
 
 /**
+ * Make the named parts of a loaded model reachable from the document.
+ *
+ * Each lands in `handle.objects` as `<object id>/<node name>`, which is what a
+ * timeline track names to dim a lamp or move a light the model brought with it.
+ * The first of two parts with one name wins, matching getObjectByName.
+ */
+export function registerParts(handle: SceneHandle, obj: SceneObject, root: any): void {
+	root.traverse((n: any) => {
+		const key = `${obj.id}/${n.name}`;
+		if (n !== root && n.name && !handle.objects.has(key)) handle.objects.set(key, n);
+	});
+	const follow = obj.pointerFollow;
+	const node = follow && handle.objects.get(`${obj.id}/${follow.node}`);
+	if (follow && node) handle.followers.push({ node, yaw: follow.yaw, pitch: follow.pitch });
+}
+
+/**
  * Load every glTF object in the document and add it to the live scene.
  *
  * `autoFit` normalises each model's size; turn it off once a scene's transforms
@@ -191,6 +208,7 @@ export function attachModels(
 
 				handle.scene.add(root);
 				handle.objects.set(obj.id, root);
+				registerParts(handle, obj, root);
 				loaded.push(obj.id);
 				onProgress?.(loaded.length, targets.length);
 			} catch (e) {

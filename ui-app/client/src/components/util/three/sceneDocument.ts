@@ -64,6 +64,12 @@ export interface CameraSettings {
 	controls: boolean;
 	autoRotate: boolean;
 	autoRotateSpeed: number;
+	/**
+	 * The narrowest shape the scene was framed for, as width over height. A
+	 * canvas narrower than this pulls the view back instead of cropping the
+	 * sides, so a wide figure stays whole on a phone. 0 turns it off.
+	 */
+	minAspect: number;
 }
 
 export interface EnvironmentSettings {
@@ -123,6 +129,16 @@ export interface SceneObject {
 	material: ObjectMaterial;
 	/** Named clips inside a glTF to play on load. */
 	animations: string[];
+	/** Turns one named part of a glTF toward the pointer, on top of its animation. */
+	pointerFollow?: PointerFollow;
+}
+
+/** How far a part turns when the pointer is at the edge of its range, in degrees. */
+export interface PointerFollow {
+	/** Name of the node inside the glTF, e.g. 'head'. */
+	node: string;
+	yaw: number;
+	pitch: number;
 }
 
 export interface ShaderUniform {
@@ -145,7 +161,11 @@ export interface TrackKey {
 }
 
 export interface TimelineTrack {
-	/** Dotted path, e.g. 'objects.hero.rotation.y' or 'shaders.aurora.uSpeed'. */
+	/**
+	 * Dotted path, e.g. 'objects.hero.rotation.y' or 'shaders.aurora.uSpeed'.
+	 * A named part inside a glTF is reached with a slash after the object's id:
+	 * 'objects.robot/lamp.material.opacity', 'objects.robot/keyLight.intensity'.
+	 */
 	target: string;
 	keys: TrackKey[];
 	ease: EasingName;
@@ -275,6 +295,7 @@ export function defaultCamera(): CameraSettings {
 		controls: false,
 		autoRotate: false,
 		autoRotateSpeed: 1,
+		minAspect: 0,
 	};
 }
 
@@ -340,6 +361,21 @@ function normalizeObject(v: unknown): SceneObject {
 		animations: arr(o.animations)
 			.map(a => str(a))
 			.filter(Boolean),
+		...normalizeFollow(o.pointerFollow),
+	};
+}
+
+/** Left off entirely when unset, so documents that never use it stay as they were. */
+function normalizeFollow(v: unknown): { pointerFollow?: PointerFollow } {
+	const f = isObj(v) ? v : {};
+	const node = str(f.node);
+	if (!node) return {};
+	return {
+		pointerFollow: {
+			node,
+			yaw: clampNum(f.yaw, 20, -180, 180),
+			pitch: clampNum(f.pitch, 10, -180, 180),
+		},
 	};
 }
 
@@ -436,6 +472,7 @@ export function normalizeSceneDocument(input: unknown): SceneDocument {
 			controls: bool(c.controls, false),
 			autoRotate: bool(c.autoRotate, false),
 			autoRotateSpeed: num(c.autoRotateSpeed, 1),
+			minAspect: clampNum(c.minAspect, 0, 0, 10),
 		},
 		environment: {
 			preset: str(e.preset, 'studio'),
@@ -554,7 +591,10 @@ export function validateSceneDocument(doc: SceneDocument): string[] {
 			errors.push('A timeline track has no target path.');
 			continue;
 		}
-		const [root, id] = t.target.split('.');
+		const [root, fullId = ''] = t.target.split('.');
+		// 'robot/lamp' names a part inside object 'robot'. Only the file knows its
+		// parts, so the object is what can be checked here.
+		const id = fullId.split('/')[0];
 		if (root === 'objects' && !objectIds.has(id)) {
 			errors.push(`Timeline track targets object '${id}', which does not exist.`);
 		} else if (root === 'shaders' && !shaderIds.has(id)) {

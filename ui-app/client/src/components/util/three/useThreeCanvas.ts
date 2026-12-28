@@ -37,6 +37,12 @@ export interface ThreeCanvasContext {
 	canvas: HTMLCanvasElement;
 	width: number;
 	height: number;
+	/**
+	 * Draw again after something finished loading. Only does work when the
+	 * loop is off (reduced motion), where the one frame drawn at the start
+	 * predates every model and would otherwise stay empty for good.
+	 */
+	redraw: () => void;
 }
 
 export interface UseThreeCanvasOptions {
@@ -188,6 +194,9 @@ export function useThreeCanvas(options: UseThreeCanvasOptions): ThreeCanvasHandl
 					canvas,
 					width: container.clientWidth || 1,
 					height: container.clientHeight || 1,
+					redraw: () => {
+						if (!forceLive && prefersReducedMotion()) drawOnce.current();
+					},
 				};
 				ctxRef.current = ctx;
 
