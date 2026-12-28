@@ -472,7 +472,10 @@ export default function LazyChart(props: Readonly<ComponentProps>) {
 			}}
 		>
 			<HelperComponent context={props.context} definition={definition} />
-			{(isGeo && !geo) || !pluginsReady ? null : (
+			{/* Not before the first chart data is built (an effect after the mount). A chart made
+			    without it was painted once as an empty one: axis from 0 to 1, and its default 2:1
+			    size, taller than the box, over whatever stands below it. */}
+			{!chartData || (isGeo && !geo) || !pluginsReady ? null : (
 				<Chart
 					ref={chartRef}
 					type={chartJsType}
