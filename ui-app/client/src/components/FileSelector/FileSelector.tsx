@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { FileBrowser, imageURLForFile } from '../../commonComponents/FileBrowser';
+import { uploadFailureMessage } from '../../commonComponents/FileBrowser/uploadFailure';
 import {
 	PageStoreExtractor,
 	addListenerAndCallImmediately,
@@ -518,6 +519,7 @@ function FileSelector(props: Readonly<ComponentProps>) {
 										formData.append('file', file);
 
 										abortController.current = new AbortController();
+										let failed = false;
 
 										try {
 											let url = `/api/files/${resourceType}/${path}/`;
@@ -545,6 +547,7 @@ function FileSelector(props: Readonly<ComponentProps>) {
 													setUploadProgress(percent);
 													if (percent === 100) {
 														setTimeout(() => {
+															if (failed) return;
 															setShowProgressBar(false);
 															setShowProgressBarContainer(true);
 															setShowDeleteAndDownload(true);
@@ -590,7 +593,20 @@ function FileSelector(props: Readonly<ComponentProps>) {
 											if (axios.isCancel(err)) {
 												console.warn('Upload aborted by user');
 											} else {
+												failed = true;
 												console.error('Upload failed:', err);
+												setShowProgressBar(false);
+												setShowProgressBarContainer(false);
+												setShowDeleteAndDownload(false);
+												setShowFileUploadButton(true);
+												setFileName(undefined);
+												addMessage(
+													MESSAGE_TYPE.ERROR,
+													uploadFailureMessage(file, err),
+													true,
+													context.pageName,
+													{ sticky: true },
+												);
 											}
 										}
 									}}
