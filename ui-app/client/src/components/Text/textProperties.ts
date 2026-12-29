@@ -449,6 +449,114 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 	},
 
 	{
+		name: 'arrivalBy',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Arrives',
+		description:
+			'Plain text only. How the text comes in the first time a visitor gets to it: all at once, or line by line, word by word or letter by letter. It plays once, and not for visitors who asked for less motion.',
+		editor: ComponentPropertyEditor.ENUM,
+		group: ComponentPropertyGroup.ADVANCED,
+		enumValues: [
+			{ name: 'NONE', displayName: 'Is simply there', description: 'No movement' },
+			{ name: 'WHOLE', displayName: 'As a whole', description: 'The whole text at once' },
+			{ name: 'LINES', displayName: 'Line by line', description: 'One line after another' },
+			{ name: 'WORDS', displayName: 'Word by word', description: 'One word after another' },
+			{
+				name: 'LETTERS',
+				displayName: 'Letter by letter',
+				description: 'One letter after another',
+			},
+		],
+	},
+	{
+		name: 'arrivalOpacity',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Arrival: starts at opacity',
+		description: '0 (the default) fades in from nothing, 1 does not fade.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalX',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Arrival: starts sideways by',
+		description:
+			'A distance such as -40px or 100% of the piece itself. Several with commas between them take turns.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalY',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Arrival: starts lower by',
+		description:
+			'A distance such as 26px or 110% of the piece itself, negative for higher. Several with commas between them take turns.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalScale',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Arrival: starts at size',
+		description: '1 is its own size, 0.5 half of it.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalMask',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Arrival: rises out of an edge',
+		description:
+			'Lines, words and letters are cut off at the edge of their line, as if they rise from behind it.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalDuration',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Arrival: duration',
+		description: 'How long each piece takes, in milliseconds. 750 when empty.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalStagger',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Arrival: time between pieces',
+		description: 'How long after one piece the next one starts, in milliseconds.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalDelay',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Arrival: delay',
+		description: 'How long it waits before the first piece starts, in milliseconds.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalOrder',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Arrival: order',
+		description: 'Which piece starts first.',
+		editor: ComponentPropertyEditor.ENUM,
+		group: ComponentPropertyGroup.ADVANCED,
+		enumValues: [
+			{ name: 'START', displayName: 'From the start', description: 'First to last' },
+			{ name: 'END', displayName: 'From the end', description: 'Last to first' },
+			{ name: 'CENTER', displayName: 'From the middle', description: 'Middle to the ends' },
+			{ name: 'RANDOM', displayName: 'Shuffled', description: 'In no order' },
+		],
+	},
+	{
+		name: 'arrivalEasing',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Arrival: easing',
+		description: 'A CSS timing function such as ease-out or cubic-bezier(0.22, 1, 0.36, 1).',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'arrivalAt',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Arrival: begins at',
+		description:
+			'How far down the screen the top of the text is when it begins, in percent. 88 when empty.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
 		// A message that appears after an action (a sync result, a save error) has to be
 		// read out by screen readers, not only shown. Off by default: plain text stays plain.
 		name: 'announce',
