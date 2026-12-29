@@ -112,6 +112,39 @@ export default function LabelStyle({
 		overflow: inherit;
 	}
 
+	/* A text that arrives in pieces (textArrival.tsx). Every piece starts from its own --arrive values. */
+	@keyframes _textArrives {
+		from {
+			opacity: var(--arriveOpacity);
+			transform: translate(var(--arriveX), var(--arriveY)) scale(var(--arriveScale));
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	${PREFIX} ._arrivingWord,
+	${PREFIX} ._arrivingPiece {
+		display: inline-block;
+		white-space: pre;
+	}
+
+	/* Cut with clip-path: overflow would move the line's baseline. Room is left for a letter's tail. */
+	${PREFIX} ._arrivingWord._masked {
+		clip-path: inset(-0.08em -0.2em -0.12em);
+	}
+
+	/* The whole text for a screen reader, which would spell out the pieces. */
+	${PREFIX} ._arrivingWhole {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
 	/* A picture never grows past the text box: a wide screenshot shrinks to fit (and its
 	   height follows), so it cannot push the page sideways. */
 	${PREFIX} ._markdown img,
