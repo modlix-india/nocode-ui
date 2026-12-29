@@ -26,7 +26,7 @@ import { runEvent } from '../util/runEvent';
 import useDefinition from '../util/useDefinition';
 import PageStyle from './PageStyle';
 import pageHistory from './pageHistory';
-import { pageLeaveWarning, runPageLeaveEvent } from './pageLeave';
+import { pageLeaveWarning, pageLoadEnded, runPageLeaveEvent } from './pageLeave';
 import { propertiesDefinition, stylePropertiesDefinition } from './pageProperties';
 import { styleProperties, styleDefaults } from './pageStyleProperties';
 
@@ -65,6 +65,7 @@ function PageComponent(props: Readonly<ComponentProps>) {
 	useEffect(() => {
 		// the first call is the arrival; later calls are another address of this same page
 		let arrived = false;
+		let leaving = 0;
 		return addListenerAndCallImmediately(
 			pageExtractor.getPageName(),
 			(_, value) => {
@@ -104,10 +105,8 @@ function PageComponent(props: Readonly<ComponentProps>) {
 
 				pageHistory[name] = v;
 
-				const isRunning = !!getDataFromPath(
-					`Store.functionExecutions.${pageName}.pageOnLoad.isRunning`,
-					[],
-				);
+				const runningPath = `Store.functionExecutions.${pageName}.pageOnLoad.isRunning`;
+				const isRunning = !!getDataFromPath(runningPath, []);
 
 				if (!firstTime) {
 					makeCall = false;
@@ -131,7 +130,8 @@ function PageComponent(props: Readonly<ComponentProps>) {
 						!isNullValue(onLoadEvent) &&
 						!isNullValue(eventFunctions[onLoadEvent!])
 					) {
-						if (!isRunning) {
+						// read again: a load that was running may have been waited for
+						if (!getDataFromPath(runningPath, [])) {
 							(async () =>
 								await runEvent(
 									eventFunctions[onLoadEvent!],
@@ -146,8 +146,17 @@ function PageComponent(props: Readonly<ComponentProps>) {
 
 				// Opt-in onLeaveEvent: another address of this page leaves the one shown, so the
 				// leave event runs on the old store before it is cleared for the new address.
+				// While the shown address is still loading, that On Load ends first: clearing under it
+				// leaves the page without its first values, and the leave event would see (and may
+				// save) a half loaded record.
 				if (clearStore && wasHere && !isNullValue(onLeaveEvent)) {
-					runPageLeaveEvent(pageName, pageDefinition, locationHistory).then(load);
+					(async () => {
+						const mine = ++leaving;
+						await pageLoadEnded(pageName);
+						if (mine !== leaving) return; // gone on to yet another address
+						await runPageLeaveEvent(pageName, pageDefinition, locationHistory);
+						if (mine === leaving) load();
+					})();
 					return;
 				}
 				load();
