@@ -293,6 +293,9 @@ export function getPathsFrom<T>(
 	return retSet;
 }
 
+// Keys that read as one path word in an expression; and, or, not are operators there.
+const DOT_KEY = /^(?!(?:and|or|not)$)[\w$]+$/i;
+
 /**
  * The same store place written the other way.
  *
@@ -301,13 +304,18 @@ export function getPathsFrom<T>(
  * when the written path has the same text, and a SetStore usually writes the dot
  * form, `'Page.sel.' + Parent.id + 'k'`, so the component never saw the change: a
  * tick drawn from such an expression in a repeater row stayed as it was when the
- * row mounted (ADZ-2819). Listening on both forms catches either write. Keys that
- * hold a dot have no dot form and are left as they are.
+ * row mounted (ADZ-2819). Listening on both forms catches either write.
+ *
+ * The store evaluates every path it wakes, so a dot form must also parse. Only plain
+ * word keys are rewritten. A key such as `Terms & Conditions v6 Accepted` or `a-b`
+ * stays in brackets: its dot form reads as an expression, throws, and stops the
+ * listeners after it (LZT-3161).
  */
 export function dotAlias(path: string): string | undefined {
 	if (path.indexOf('[') === -1) return undefined;
 	let changed = false;
-	const alias = path.replace(/\[(?:"([^".[\]]+)"|(\d+))\]/g, (_m, key, num) => {
+	const alias = path.replace(/\[(?:"([^"]+)"|(\d+))\]/g, (whole, key, num) => {
+		if (key !== undefined && !DOT_KEY.test(key)) return whole;
 		changed = true;
 		return '.' + (key ?? num);
 	});
