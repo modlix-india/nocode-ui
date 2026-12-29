@@ -22,6 +22,7 @@ import TextStyle from './TextStyle';
 import { styleProperties, styleDefaults, stylePropertiesForTheme } from './TextStyleProperties';
 import { propertiesDefinition, stylePropertiesDefinition } from './textProperties';
 import { MarkdownParser } from '../../commonComponents/Markdown/MarkdownParser';
+import { ArrivingText, arrivalUnit } from './textArrival';
 import { whatsAppToMarkdown } from './whatsAppFormat';
 import { findPropertyDefinitions } from '../util/lazyStylePropertyUtil';
 
@@ -53,6 +54,7 @@ function Text(props: Readonly<ComponentProps>) {
 			luxonFormat,
 			announce,
 			imageLightbox,
+			...arrival
 		} = {},
 		stylePropertiesWithPseudoStates,
 	} = useDefinition(
@@ -192,15 +194,27 @@ function Text(props: Readonly<ComponentProps>) {
 	const onMouseEnter = stylePropertiesWithPseudoStates?.hover ? hoverTrue : undefined;
 	const onMouseLeave = stylePropertiesWithPseudoStates?.hover ? hoverFalse : undefined;
 
-	let comp = React.createElement(
-		textContainer.toLowerCase(),
-		{
-			onMouseEnter,
-			onMouseLeave,
-			style: styleProperties.text ?? {},
-			className: '_textContainer',
-		},
-		...comps,
+	const tagProps = {
+		onMouseEnter,
+		onMouseLeave,
+		style: styleProperties.text ?? {},
+		className: '_textContainer',
+	};
+	const plainText = comps.filter(e => typeof e === 'string' || typeof e === 'number');
+	const arrivingText = processNewLine
+		? plainText.join('\n')
+		: plainText.join('').replace(/\s+/g, ' ');
+	let comp = arrivalUnit(arrival.arrivalBy, arrivingText) ? (
+		<ArrivingText
+			tag={textContainer.toLowerCase()}
+			tagProps={tagProps}
+			text={arrivingText}
+			arrival={arrival}
+		>
+			{comps}
+		</ArrivingText>
+	) : (
+		React.createElement(textContainer.toLowerCase(), tagProps, ...comps)
 	);
 	// The title shows the full text on hover, so text cut short by Text Length or by an
 	// ellipsis style can still be read. A title that only repeats the text inside is
