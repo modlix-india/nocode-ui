@@ -1,3 +1,5 @@
+import { noteNewPage } from '../../util/newPageScroll';
+
 /*
  * Same-tab navigation for a link a component has taken over.
  *
@@ -21,6 +23,7 @@ export function navigateInApp(href: string | undefined) {
 		return;
 	}
 
+	noteNewPage(href);
 	window.history.pushState(undefined, '', href);
 	window.history.back();
 	setTimeout(() => window.history.forward(), 100);
