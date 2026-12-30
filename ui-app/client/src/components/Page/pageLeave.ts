@@ -1,4 +1,4 @@
-import { getDataFromPath, PageStoreExtractor } from '../../context/StoreContext';
+import { addListener, getDataFromPath, PageStoreExtractor } from '../../context/StoreContext';
 import { LocationHistory, PageDefinition } from '../../types/common';
 import { runEvent } from '../util/runEvent';
 
@@ -20,6 +20,23 @@ export async function runPageLeaveEvent(
 	} catch {
 		// leaving goes on
 	}
+}
+
+/** Resolves when the page's On Load is not running (at once when it is not). */
+export function pageLoadEnded(pageName: string): Promise<void> {
+	const path = `Store.functionExecutions.${pageName}.pageOnLoad.isRunning`;
+	if (!getDataFromPath(path, [])) return Promise.resolve();
+	return new Promise(resolve => {
+		const off = addListener(
+			undefined,
+			(_, running) => {
+				if (running) return;
+				off();
+				resolve();
+			},
+			path,
+		);
+	});
 }
 
 /**
