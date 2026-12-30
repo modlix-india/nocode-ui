@@ -44,6 +44,7 @@ import {
 	FormatOptions,
 	formatCell,
 	formatMeasure,
+	markWhole,
 	labelOf,
 	measureColumns,
 	dimensionColumns,
@@ -497,8 +498,8 @@ export function ReportWidgetView(props: Readonly<ReportWidgetViewProps>) {
 			};
 			all = { ...all, columns: [...all.columns].sort((a, b) => at(a.key) - at(b.key)) };
 		}
-		return normalizeCompare(all, compareLabel);
-	}, [state.out, more?.rows, compareLabel, source?.columnOrder]);
+		return normalizeCompare(markWhole(all, source, spec.measures), compareLabel);
+	}, [state.out, more?.rows, compareLabel, source, spec.measures]);
 	// More pages while the last page read came back full (or the runner's total says so).
 	const loadedRows = (state.out?.rows.length ?? 0) + (more?.rows.length ?? 0);
 	// The runner gives a paging function's row count in `paging.total` (or a top level total).
@@ -1639,6 +1640,14 @@ function Kpi({
 		return typeof t === 'string' && t.trim() !== '' ? t : undefined;
 	};
 	const delta = compareLabel ? kpiDelta(rows[0], main.key) : undefined;
+	// ADZ-2838: nothing in the period compared with (its numbers start later): no percent can be said, so the
+	// tile says that instead of leaving the change out.
+	const nothingBefore =
+		!!compareLabel &&
+		!delta &&
+		!!out.comparePeriod &&
+		(toNumber(rows[0]?.[main.key]) ?? 0) !== 0 &&
+		(toNumber(rows[0]?.[`${main.key}_cmp`]) ?? 0) === 0;
 	return (
 		<div
 			className={`_rpKpi${href ? ' _rpLinkTile' : ''}`}
@@ -1684,6 +1693,13 @@ function Kpi({
 								{periodsLine}
 							</span>
 						) : null}
+					</div>
+				) : null}
+				{nothingBefore ? (
+					<div className="_rpKpiCmp">
+						<span className="_rpMuted _rpKpiPeriods" title={periodsLine}>
+							{`0 in the ${compareLabel!.toLowerCase()}`}
+						</span>
 					</div>
 				) : null}
 				{extras.length ? (
