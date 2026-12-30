@@ -16,6 +16,7 @@ import axios from 'axios';
 import { LOCAL_STORE_PREFIX, STORE_PREFIX } from '../constants';
 import { getDataFromPath } from '../context/StoreContext';
 import { shortUUID } from '../util/shortUUID';
+import { serverAnswered } from '../App/featureTracking';
 
 export enum REPO_TYPE {
 	FUNCTION = 'functions',
@@ -330,15 +331,25 @@ export class RemoteFunction extends AbstractFunction {
 		if (globalThis.isDebugMode)
 			headers['x-debug'] = (globalThis.isFullDebugMode ? 'full-' : '') + shortUUID();
 
-		let response = await axios.post(
-			`${getUrlPrefix()}api/core/function/execute/${this.fd.getNamespace()}/${this.fd.getName()}`,
-			Array.from((context.getArguments() ?? new Map()).entries()).reduce((a, [k, v]) => {
-				a[k] = v;
-				return a;
-			}, {} as any),
-			{
-				headers,
-			},
+		const response = await axios
+			.post(
+				`${getUrlPrefix()}api/core/function/execute/${this.fd.getNamespace()}/${this.fd.getName()}`,
+				Array.from((context.getArguments() ?? new Map()).entries()).reduce((a, [k, v]) => {
+					a[k] = v;
+					return a;
+				}, {} as any),
+				{
+					headers,
+				},
+			)
+			.catch(err => {
+				serverAnswered(context.getExecutionId(), false);
+				throw err;
+			});
+		// The function may have run and still answered with its own error event.
+		serverAnswered(
+			context.getExecutionId(),
+			!(Array.isArray(response.data) && response.data.some((e: any) => e.name === 'error')),
 		);
 
 		if (!response.data) {
