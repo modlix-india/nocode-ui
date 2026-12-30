@@ -1,5 +1,6 @@
 import { getHref } from '../components/util/getHref';
 import { openWindow } from '../components/util/openWindow';
+import { addressShownOnly, openFromShownAddress } from '../components/util/shownAddress';
 import { isLeavingForBeacon } from '../sso/ssoModule';
 import { noteNewPage } from '../util/newPageScroll';
 
@@ -35,15 +36,17 @@ export function navigateTo(linkPath: string, options: NavigateOptions = {}): voi
 		if (
 			url &&
 			url !== `${window.location.pathname}${window.location.search}${window.location.hash}`
-		)
+		) {
 			window.history.replaceState(window.history.state, '', url);
+			addressShownOnly();
+		}
 	} else if (target === '_self' && !force && !url?.startsWith('http')) {
 		noteNewPage(url);
 		if (removeThisPageFromHistory) {
 			window.history.replaceState(undefined, '', url);
 			window.history.back();
 			setTimeout(() => window.history.forward(), 100);
-		} else {
+		} else if (!url || !openFromShownAddress(url)) {
 			window.history.pushState(undefined, '', url);
 			window.history.back();
 			setTimeout(() => window.history.forward(), 100);

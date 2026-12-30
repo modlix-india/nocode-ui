@@ -1,12 +1,13 @@
 jest.mock('../../util/runEvent', () => ({ runEvent: jest.fn(() => Promise.resolve()) }));
 jest.mock('../../../context/StoreContext', () => ({
+	addListener: jest.fn(),
 	getDataFromPath: jest.fn(),
 	PageStoreExtractor: { getForContext: jest.fn(() => ({})) },
 }));
 
-import { getDataFromPath } from '../../../context/StoreContext';
+import { addListener, getDataFromPath } from '../../../context/StoreContext';
 import { runEvent } from '../../util/runEvent';
-import { pageLeaveWarning, runPageLeaveEvent } from '../pageLeave';
+import { pageLeaveWarning, pageLoadEnded, runPageLeaveEvent } from '../pageLeave';
 
 const def = (properties: any, eventFunctions: any = { save: { name: 'save' } }) =>
 	({ name: 'p1', properties, eventFunctions }) as any;
@@ -64,5 +65,36 @@ describe('pageLeaveWarning', () => {
 		expect(e2.preventDefault).toHaveBeenCalled();
 		expect(e2.returnValue).toBe('');
 		expect(getDataFromPath).toHaveBeenLastCalledWith('Page.unsaved', [], {});
+	});
+});
+
+describe('pageLoadEnded', () => {
+	const RUNNING = 'Store.functionExecutions.p1.pageOnLoad.isRunning';
+
+	beforeEach(() => (addListener as jest.Mock).mockReset());
+
+	test('resolves at once when no On Load is running', async () => {
+		(getDataFromPath as jest.Mock).mockReturnValueOnce(false);
+		await pageLoadEnded('p1');
+		expect(addListener).not.toHaveBeenCalled();
+	});
+
+	test('waits until the running On Load ends, then stops listening', async () => {
+		const off = jest.fn();
+		let tell: (p: string, v: any) => void = () => {};
+		(getDataFromPath as jest.Mock).mockReturnValueOnce(true);
+		(addListener as jest.Mock).mockImplementationOnce((_c, cb, path) => {
+			expect(path).toBe(RUNNING);
+			tell = cb;
+			return off;
+		});
+		let ended = false;
+		const waiting = pageLoadEnded('p1').then(() => (ended = true));
+		tell(RUNNING, true);
+		await Promise.resolve();
+		expect(ended).toBe(false);
+		tell(RUNNING, false);
+		await waiting;
+		expect(off).toHaveBeenCalledTimes(1);
 	});
 });
