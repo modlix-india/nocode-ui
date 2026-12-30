@@ -31,6 +31,7 @@
 
 import { STORE_PREFIX } from '../constants';
 import { getDataFromPath, setData } from '../context/StoreContext';
+import { syncCompany } from './featureTracking';
 
 export const DEFAULT_CONSENT_COOKIE_NAME = 'modlix_analytics_consent';
 export const CONSENT_STORE_PATH = `${STORE_PREFIX}.analyticsConsent`;
@@ -303,6 +304,8 @@ export function applyConsentToBeacon(record: ConsentRecord) {
 	const mlx = (globalThis as any).mlx;
 	if (typeof mlx !== 'function') return;
 
+	// Before consent: granting it is what counts the arrival, and the arrival is the company's.
+	syncCompany();
 	mlx('consent', !!record.categories.analytics);
 }
 
@@ -338,6 +341,7 @@ export function publishConsentState(): ConsentState {
  */
 export function syncConsentWithSignIn() {
 	if (!isSignedIn()) askAgain = false;
+	syncCompany();
 
 	const state = publishConsentState();
 	if (state.bySignIn) {
