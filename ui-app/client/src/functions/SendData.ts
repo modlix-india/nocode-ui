@@ -16,6 +16,7 @@ import { getData } from '../context/StoreContext';
 import { ComponentProperty } from '../types/common';
 import { pathFromParams, queryParamsSerializer } from './utils';
 import { shortUUID } from '../util/shortUUID';
+import { serverAnswered } from '../App/featureTracking';
 import { errorEventData } from '../App/Messages/messageDetails';
 
 const SIGNATURE = new FunctionSignature('SendData')
@@ -169,6 +170,8 @@ export class SendData extends AbstractFunction {
 			if (downloadAsAFile) options.responseType = 'arraybuffer';
 
 			const response = await axios(options);
+			// A GET only reads: it says nothing about whether what was asked for got done.
+			if (method?.toLowerCase() !== 'get') serverAnswered(context.getExecutionId(), true);
 
 			if (downloadAsAFile) {
 				let name = downloadFileName;
@@ -212,6 +215,7 @@ export class SendData extends AbstractFunction {
 			// abort - has no `err.response`, so reading through it threw inside the
 			// catch and the caller got a TypeError instead of the error event.
 			const res = err?.response;
+			if (method?.toLowerCase() !== 'get') serverAnswered(context.getExecutionId(), false);
 			return new FunctionOutput([
 				EventResult.of(
 					Event.ERROR,
