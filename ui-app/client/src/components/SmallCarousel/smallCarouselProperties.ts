@@ -161,6 +161,197 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 
 	// ADVANCED
 	{
+		name: 'slidesVisible',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Slides Shown On Desktop',
+		description:
+			'How many slides share the width of the carousel, for example 3 or 3.5. When set, the slides stretch to fit every screen.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesVisibleTablet',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Slides Shown On Tablet',
+		description:
+			'How many slides share the width on a tablet. Uses the desktop number when empty.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesVisibleMobile',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Slides Shown On Mobile',
+		description:
+			'How many slides share the width on a phone. Uses the tablet number when empty.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesGap',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Gap Between Slides',
+		description: 'Space between two slides in pixels. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesGapTablet',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Gap Between Slides On Tablet',
+		description:
+			'Space between two slides in pixels on a tablet. Uses the desktop gap when empty.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesGapMobile',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Gap Between Slides On Mobile',
+		description:
+			'Space between two slides in pixels on a phone. Uses the tablet gap when empty.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'continuousMove',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Move Without Stopping',
+		description:
+			'The slides glide along all the time; Slide Speed is the time one slide takes. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'slideEffect',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Slide Effect',
+		description:
+			'Slide: the slides move along. Up: they move up, the carousel needs a height. Fade: one slide at a time, each fading into the next. Works with Slides Shown On Desktop.',
+		editor: ComponentPropertyEditor.ENUM,
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: 'slide',
+		enumValues: [
+			{ name: 'slide', displayName: 'Slide', description: 'The slides move along' },
+			{ name: 'up', displayName: 'Up', description: 'The slides move up' },
+			{ name: 'fade', displayName: 'Fade', description: 'Each slide fades into the next' },
+		],
+	},
+	{
+		name: 'repeatSlides',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Repeat Slides To Fill The Row',
+		description:
+			'With fewer slides than fit on the screen, they are shown again and the row keeps moving. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'heightOfSlide',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'As High As The Current Slide',
+		description:
+			'The height changes with the slide that shows. Off: as high as the highest slide. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'slidesOwnSize',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Slides Keep Their Own Width',
+		description:
+			'Slides of different widths stand beside each other as they are. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'slidesOwnSizeTablet',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Slides Keep Their Own Width On Tablet',
+		description: 'Not set: as on the wider screen. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesOwnSizeMobile',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Slides Keep Their Own Width On Mobile',
+		description: 'Not set: as on the wider screen. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'centerSlide',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Current Slide In The Middle',
+		description:
+			'Parts of the slides before and after it show at both sides. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: false,
+	},
+	{
+		name: 'centerSlideTablet',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Current Slide In The Middle On Tablet',
+		description: 'Not set: as on the wider screen. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'centerSlideMobile',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Current Slide In The Middle On Mobile',
+		description: 'Not set: as on the wider screen. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesWrap',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'All Slides In Rows On Desktop',
+		description:
+			'No sliding: every slide is shown, as many in a row as Slides Shown. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesWrapTablet',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'All Slides In Rows On Tablet',
+		description: 'Not set: as on the wider screen. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesWrapMobile',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'All Slides In Rows On Mobile',
+		description: 'Not set: as on the wider screen. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'slidesRowGap',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Space Between The Rows',
+		description:
+			'In pixels, when all slides are shown in rows. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+	},
+	{
+		name: 'sideSlidesScale',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Size Of The Other Slides',
+		description:
+			'1 is as large as the current slide, 0.8 a fifth smaller. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: 1,
+	},
+	{
+		name: 'sideSlidesOpacity',
+		schema: SCHEMA_NUM_COMP_PROP,
+		displayName: 'Opacity Of The Other Slides',
+		description:
+			'1 is as clear as the current slide, 0.5 half as clear. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: 1,
+	},
+	{
+		name: 'loopSlides',
+		schema: SCHEMA_BOOL_COMP_PROP,
+		displayName: 'Start Again After The Last Slide',
+		description: 'Off: the row ends at the last slide. Works with Slides Shown On Desktop.',
+		group: ComponentPropertyGroup.ADVANCED,
+		defaultValue: true,
+	},
+	{
 		name: 'animationDuration',
 		schema: SCHEMA_NUM_COMP_PROP,
 		displayName: 'Animation Duration',
@@ -428,11 +619,19 @@ const stylePropertiesDefinition = {
 		COMPONENT_STYLE_GROUP_PROPERTIES.background.type,
 	],
 	prevButton: [
+		COMPONENT_STYLE_GROUP_PROPERTIES.position.type,
+		COMPONENT_STYLE_GROUP_PROPERTIES.border.type,
+		COMPONENT_STYLE_GROUP_PROPERTIES.effects.type,
+		COMPONENT_STYLE_GROUP_PROPERTIES.background.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.spacing.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.typography.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.size.type,
 	],
 	nextButton: [
+		COMPONENT_STYLE_GROUP_PROPERTIES.position.type,
+		COMPONENT_STYLE_GROUP_PROPERTIES.border.type,
+		COMPONENT_STYLE_GROUP_PROPERTIES.effects.type,
+		COMPONENT_STYLE_GROUP_PROPERTIES.background.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.spacing.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.typography.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.size.type,
@@ -467,6 +666,8 @@ const stylePropertiesDefinition = {
 		COMPONENT_STYLE_GROUP_PROPERTIES.effects.type,
 	],
 	indicatorContainer: [
+		COMPONENT_STYLE_GROUP_PROPERTIES.layout.type,
+		COMPONENT_STYLE_GROUP_PROPERTIES.position.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.spacing.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.typography.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.size.type,
@@ -474,6 +675,7 @@ const stylePropertiesDefinition = {
 		COMPONENT_STYLE_GROUP_PROPERTIES.background.type,
 	],
 	indicatorButton: [
+		COMPONENT_STYLE_GROUP_PROPERTIES.border.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.spacing.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.typography.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.size.type,
@@ -481,6 +683,7 @@ const stylePropertiesDefinition = {
 		COMPONENT_STYLE_GROUP_PROPERTIES.background.type,
 	],
 	indicatorButtonActive: [
+		COMPONENT_STYLE_GROUP_PROPERTIES.border.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.spacing.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.typography.type,
 		COMPONENT_STYLE_GROUP_PROPERTIES.size.type,
