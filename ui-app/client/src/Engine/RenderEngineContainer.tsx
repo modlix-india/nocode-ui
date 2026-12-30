@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useLocation, useParams } from 'react-router-dom';
 import { getPathsFrom } from '../components/util/getPaths';
 import { runEvent } from '../components/util/runEvent';
+import { reopenedCount } from '../components/util/shownAddress';
 import { GLOBAL_CONTEXT_NAME, STORE_PREFIX } from '../constants';
 import PageComponentDefinition from '../components/Page/Page';
 import {
@@ -113,6 +114,7 @@ export const RenderEngineContainer = () => {
 
 	const loadDefinition = useCallback(() => {
 		const details = processLocation(window.location);
+		if (reopenedCount()) details.reopened = reopenedCount();
 		// The default page when the URL names none. Routing is keyed by the page
 		// that was ASKED for, so this has to be filled before the resolver runs --
 		// and the store write has to come after it, so that both names travel
@@ -204,7 +206,9 @@ export const RenderEngineContainer = () => {
 			return;
 		}
 		loadDefinition();
-	}, [pathParams['*'], location.search]);
+		// `reopenedCount` changes only for a link followed from an address the router never opened
+		// (Navigate's addressOnly): that link may lead to the very address the router still has.
+	}, [pathParams['*'], location.search, reopenedCount()]);
 
 	useLayoutEffect(() => {
 		if (currentPageName) scrollNewPageToTop();

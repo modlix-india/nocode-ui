@@ -11,6 +11,11 @@ export interface URLDetails {
 	 * routing rules.
 	 */
 	servedPageName?: string | undefined;
+	/**
+	 * Set once a link was followed from an address only the address bar had (Navigate's
+	 * `addressOnly`), and different for each one: the same address, but another visit.
+	 */
+	reopened?: number | undefined;
 	appName?: string | undefined;
 	clientCode?: string | undefined;
 	/** `app.example.com` — host and port, no scheme. */

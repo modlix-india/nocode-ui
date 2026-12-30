@@ -9,7 +9,7 @@ import {
 	getDataFromPath,
 	setData,
 } from '../../context/StoreContext';
-import { duplicate } from '@fincity/kirun-js';
+import { deepEqual, duplicate } from '@fincity/kirun-js';
 import { takeSocialArrivalMessage } from '../../sso/ssoModule';
 import { CopyErrorId } from './CopyErrorId';
 import { messageDetails } from './messageDetails';
@@ -264,6 +264,8 @@ export interface ToastOptions {
 	sticky?: boolean;
 	/** Lines behind a Details button. */
 	details?: string[];
+	/** Takes the place of a toast with the same type and text that is still showing. */
+	replaceSame?: boolean;
 	/** The page whose event raised the toast; actions run there. */
 	page?: string;
 }
@@ -319,8 +321,11 @@ export function addMessage(
 	if (options?.sticky) extra.sticky = true;
 	if (options?.details?.length) extra.details = options.details;
 	if (options?.page && (extra.actions || extra.details)) extra.page = options.page;
+	const others = options?.replaceSame
+		? messages.filter((m: any) => m.type !== type || !deepEqual(m.msg, msg))
+		: messages;
 	setData(STORE_PATH_MESSAGES, [
-		...messages,
+		...others,
 		{ id: key, when: Date.now(), type, msg, isGlobalScope, ...extra },
 	]);
 }
