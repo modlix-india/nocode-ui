@@ -70,4 +70,25 @@ describe('UIEngine.Message toast options', () => {
 			{ label: 'Undo', eventFunction: 'z1713undo', path: 'Page.undoIds', value: ['c1'] },
 		]);
 	});
+
+	it('stacks the same toast twice without replaceSame, as before', async () => {
+		await run({ msg: 'Add a place', type: 'ERROR' });
+		await run({ msg: 'Add a place', type: 'ERROR' });
+		expect(getDataFromPath('Store.messages', [])).toHaveLength(2);
+	});
+
+	it('replaceSame takes the place of the same toast only', async () => {
+		await run({ msg: 'Add a place', type: 'ERROR', replaceSame: true });
+		const first = last().id;
+		await run({ msg: 'Add a place', type: 'WARNING' });
+		await run({ msg: 'Add a budget', type: 'ERROR', replaceSame: true });
+		await run({ msg: 'Add a place', type: 'ERROR', replaceSame: true });
+		const all = getDataFromPath('Store.messages', []);
+		expect(all.map((m: any) => `${m.type} ${m.msg}`)).toEqual([
+			'WARNING Add a place',
+			'ERROR Add a budget',
+			'ERROR Add a place',
+		]);
+		expect(last().id).not.toBe(first);
+	});
 });

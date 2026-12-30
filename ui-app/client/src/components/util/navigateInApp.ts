@@ -1,4 +1,5 @@
 import { noteNewPage } from '../../util/newPageScroll';
+import { openFromShownAddress } from './shownAddress';
 
 /*
  * Same-tab navigation for a link a component has taken over.
@@ -24,6 +25,8 @@ export function navigateInApp(href: string | undefined) {
 	}
 
 	noteNewPage(href);
+	if (openFromShownAddress(href)) return;
+
 	window.history.pushState(undefined, '', href);
 	window.history.back();
 	setTimeout(() => window.history.forward(), 100);
