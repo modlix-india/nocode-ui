@@ -2,14 +2,22 @@
  * Analytics consent: the single source of truth for whether this browser has
  * agreed to be measured, and the only place that flips the beacon on or off.
  *
- * Consent is a property of the BROWSER, not of the user. It lives in
- * localStorage with a cookie fallback, so signing in neither grants nor
- * revokes it. A login is consent to the terms, not to measurement, and the two
- * can be withdrawn independently — so a signed-in visitor who declines is a
- * state this has to be able to hold.
+ * A decision is a property of the BROWSER, not of the user. It lives in
+ * localStorage with a cookie fallback, and it survives signing in and out.
  *
- * **Consent is required, always, and there is no application setting that turns
- * that off.** There used to be one, `analytics.consentRequired`, defaulting to
+ * **A signed-in user counts as having agreed to analytics**, on every app, also
+ * when this browser said no before the sign-in (Kiran, 30 Dec 2026). The limits:
+ *
+ * - It covers `analytics` only. Marketing scripts and ad click cookies belong to
+ *   third parties and still wait for a real yes.
+ * - A no given WHILE signed in, from an app's "change my preferences", is kept
+ *   (`signedIn` on the record). Otherwise that box would offer a choice that does
+ *   nothing.
+ * - It is never written down. Signing out brings back whatever the browser had
+ *   answered: an earlier no is in force again, and with no answer it is asked.
+ *
+ * **For everybody else consent is required, always, and there is no application
+ * setting that turns that off.** There used to be one, `analytics.consentRequired`, defaulting to
  * required. It is now ignored. A per-app switch only has to be set wrong once,
  * by anyone, for a site to measure people who were never asked — and the
  * symptom is silence: everything works, nothing is shown, and it is found
@@ -50,6 +58,8 @@ export interface ConsentRecord {
 	categories: ConsentCategories;
 	at: string;
 	v: number;
+	/** The answer was given by a signed-in user, so signing in does not override it. */
+	signedIn?: boolean;
 }
 
 export interface ConsentState {
@@ -63,6 +73,11 @@ export interface ConsentState {
 	 * constant simply stops being interesting.
 	 */
 	required: boolean;
+	/**
+	 * True when it is the sign-in that counts as the yes, and not a stored answer.
+	 * `decided` is true with it, so the consent box stays away.
+	 */
+	bySignIn: boolean;
 	/** app-level `analytics.enabled`. */
 	enabled: boolean;
 	/**
@@ -140,10 +155,48 @@ export function readConsentRecord(cookieName?: string): ConsentRecord | null {
 			categories: { ...ONLY_NECESSARY, ...(parsed.categories ?? {}), necessary: true },
 			at: parsed.at ?? '',
 			v: parsed.v ?? 0,
+			...(parsed.signedIn ? { signedIn: true } : {}),
 		};
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * Set by "change my preferences" (`resetConsent`), so that a signed-in user is shown the
+ * box they asked for instead of being counted as agreed again. It lasts until they answer
+ * or sign out.
+ */
+let askAgain = false;
+
+/** Whether the beacon is running on the strength of a sign-in, so signing out can stop it. */
+let grantedBySignIn = false;
+
+function isSignedIn(): boolean {
+	const auth = getDataFromPath(`${STORE_PREFIX}.auth`, []);
+	return !!(auth?.user?.id ?? auth?.accessToken);
+}
+
+/**
+ * What is in force now: a yes from signing in, or else the stored answer. Undefined when
+ * there is neither and the visitor has to be asked.
+ */
+export function effectiveConsent(
+	analytics?: AnalyticsAppProperties,
+): { record: ConsentRecord; bySignIn: boolean } | undefined {
+	const stored = readConsentRecord(getConsentCookieName(analytics));
+	if (askAgain || !isSignedIn() || stored?.categories.analytics || stored?.signedIn)
+		return stored ? { record: stored, bySignIn: false } : undefined;
+	return {
+		record: {
+			status: 'granted',
+			// Marketing stays as it was answered, and off when it never was.
+			categories: { ...(stored?.categories ?? ONLY_NECESSARY), analytics: true },
+			at: '',
+			v: RECORD_VERSION,
+		},
+		bySignIn: true,
+	};
 }
 
 /**
@@ -255,7 +308,7 @@ export function applyConsentToBeacon(record: ConsentRecord) {
 
 export function publishConsentState(): ConsentState {
 	const analytics = getAnalyticsProperties();
-	const record = readConsentRecord(getConsentCookieName(analytics));
+	const { record, bySignIn = false } = effectiveConsent(analytics) ?? {};
 	const state: ConsentState = {
 		status: record?.status ?? null,
 		decided: !!record,
@@ -264,6 +317,7 @@ export function publishConsentState(): ConsentState {
 		// consent page is a visible gap, where a missing consent REQUIREMENT is
 		// an invisible one.
 		required: true,
+		bySignIn,
 		enabled: !!analytics?.enabled,
 		// Once a decision exists this is that decision. Before one exists it is
 		// what a preferences panel should show, not what has been consented to:
@@ -274,6 +328,40 @@ export function publishConsentState(): ConsentState {
 	};
 	setData(CONSENT_STORE_PATH, state);
 	return state;
+}
+
+/**
+ * Bring the beacon in line with who is signed in. Called whenever `Store.auth` changes.
+ *
+ * Token renewal changes it too, every few minutes, so the beacon is only spoken to when the
+ * answer is a different one.
+ */
+export function syncConsentWithSignIn() {
+	if (!isSignedIn()) askAgain = false;
+
+	const state = publishConsentState();
+	if (state.bySignIn) {
+		if (state.enabled) applyEffectiveConsent();
+		return;
+	}
+	if (!grantedBySignIn) return;
+
+	// Signed out, and this browser never said yes itself: back to not measuring.
+	// `enabled` is not looked at, because signing out clears the application as well.
+	grantedBySignIn = false;
+	const mlx = (globalThis as any).mlx;
+	if (!(state.decided && state.categories.analytics) && typeof mlx === 'function')
+		mlx('consent', false);
+}
+
+/** Act on whatever is in force. False when nothing is, and nothing was started. */
+export function applyEffectiveConsent(): boolean {
+	const inForce = effectiveConsent();
+	if (!inForce) return false;
+	if (inForce.bySignIn && grantedBySignIn) return true;
+	grantedBySignIn = inForce.bySignIn;
+	applyConsentToBeacon(inForce.record);
+	return true;
 }
 
 export function getConsentState(): ConsentState {
@@ -301,9 +389,12 @@ export function setConsent(
 		categories: merged,
 		at: new Date().toISOString(),
 		v: RECORD_VERSION,
+		...(isSignedIn() ? { signedIn: true } : {}),
 	};
 
 	writeRaw(getConsentCookieName(), JSON.stringify(record));
+	askAgain = false;
+	grantedBySignIn = false;
 	applyConsentToBeacon(record);
 	return publishConsentState();
 }
@@ -313,6 +404,8 @@ export function setConsent(
  * until it is answered. Used by a "change your preferences" link.
  */
 export function resetConsent(): ConsentState {
+	askAgain = true;
+	grantedBySignIn = false;
 	const cookieName = getConsentCookieName();
 	try {
 		window.localStorage.removeItem(cookieName);
