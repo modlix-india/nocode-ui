@@ -20,6 +20,7 @@ import { SubHelperComponent } from '../HelperComponents/SubHelperComponent';
 import { MESSAGE_TYPE, addMessage } from '../../App/Messages/Messages';
 import { ToArray } from '../../util/csvUtil';
 import binaryToBase64Encode from '../../util/binaryToBase64Encode';
+import { maxSizeOf, parseSizeRules } from './fileSizeLimits';
 import { isMp4Video, parseCodecList, readMp4Tracks, videoRefusal } from './mp4Codecs';
 
 const icon1 = (computedStyles: any, def: ComponentDefinition) => (
@@ -83,6 +84,7 @@ function FileUpload(props: Readonly<ComponentProps>) {
 			isMultiple,
 			readOnly,
 			maxFileSize,
+			maxFileSizeByType,
 			videoCodecs,
 			onSelectEvent,
 			validation,
@@ -199,21 +201,20 @@ function FileUpload(props: Readonly<ComponentProps>) {
 		if (!files?.length) return false;
 		if (!isMultiple) setPicked({ name: files[0].name, size: files[0].size });
 
-		if (maxFileSize && !isNaN(parseInt(maxFileSize, 10)) && parseInt(maxFileSize, 10) > 0) {
-			const maxSizeInBytes = parseInt(maxFileSize, 10);
-			const oversizedFiles = Array.from(files).filter(file => file.size > maxSizeInBytes);
-
-			if (oversizedFiles.length > 0) {
-				oversizedFiles.forEach(file => {
-					addMessage(
-						MESSAGE_TYPE.ERROR,
-						`File "${file.name}" (${returnFileSize(file.size)}) exceeds maximum allowed size of ${returnFileSize(maxSizeInBytes)}`,
-						true,
-						props.context.pageName,
-					);
-				});
-				return false;
-			}
+		const sizeRules = parseSizeRules(maxFileSizeByType);
+		const oversizedFiles = Array.from(files).filter(
+			file => file.size > (maxSizeOf(file, maxFileSize, sizeRules) ?? Infinity),
+		);
+		if (oversizedFiles.length > 0) {
+			oversizedFiles.forEach(file => {
+				addMessage(
+					MESSAGE_TYPE.ERROR,
+					`File "${file.name}" (${returnFileSize(file.size)}) exceeds maximum allowed size of ${returnFileSize(maxSizeOf(file, maxFileSize, sizeRules)!)}`,
+					true,
+					props.context.pageName,
+				);
+			});
+			return false;
 		}
 
 		// Opt-in (LZT-2865): an MP4 or 3GP video with a codec outside `videoCodecs` is refused here,

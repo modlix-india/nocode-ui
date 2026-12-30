@@ -182,6 +182,22 @@ test('without videoCodecs no video is read: an HEVC MP4 is bound as before', asy
 	expect(calls).toEqual(['set Page.file', 'event sees hevc.mp4']);
 });
 
+test('with maxFileSizeByType set, a file over the limit of its own type is refused and told that limit', async () => {
+	properties = { ...properties, maxFileSize: 5000000, maxFileSizeByType: 'image/*: 2097152' };
+	render();
+	await pick(new File([new Uint8Array(3145728)], 'big.png', { type: 'image/png' }));
+	expect(calls).toEqual([]);
+	expect(messages).toEqual(['File "big.png" (3.0MB) exceeds maximum allowed size of 2.0MB']);
+});
+
+test('with maxFileSizeByType set, another type keeps the common limit', async () => {
+	properties = { ...properties, maxFileSize: 5000000, maxFileSizeByType: 'image/*: 2097152' };
+	render();
+	await pick(new File([new Uint8Array(3145728)], 'big.pdf', { type: 'application/pdf' }));
+	expect(calls).toEqual(['set Page.file', 'event sees big.pdf']);
+	expect(messages).toEqual([]);
+});
+
 test('the button look is opt-in: the theme button by default, the small outlined one when asked', () => {
 	render();
 	const comp = host.querySelector('.compFileUpload') as HTMLElement;
