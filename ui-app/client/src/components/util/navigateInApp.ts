@@ -1,3 +1,4 @@
+import { noteNewPage } from '../../util/newPageScroll';
 import { openFromShownAddress } from './shownAddress';
 
 /*
@@ -23,6 +24,7 @@ export function navigateInApp(href: string | undefined) {
 		return;
 	}
 
+	noteNewPage(href);
 	if (openFromShownAddress(href)) return;
 
 	window.history.pushState(undefined, '', href);

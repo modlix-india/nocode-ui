@@ -1,5 +1,5 @@
 import { isNullValue, TokenValueExtractor } from '@fincity/kirun-js';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { getPathsFrom } from '../components/util/getPaths';
 import { runEvent } from '../components/util/runEvent';
@@ -20,6 +20,7 @@ import {
 import { ComponentProperty, PageDefinition } from '../types/common';
 import { ROOT_LOCATION_HISTORY } from '../components/Children';
 import { processLocation } from '../util/locationProcessor';
+import { scrollNewPageToTop } from '../util/newPageScroll';
 import { processClassesForPageDefinition } from '../util/styleProcessor';
 import getPageDefinition from './pageDefinition';
 import { applyPageTheme, pageThemePending } from '../util/selectTheme';
@@ -208,6 +209,10 @@ export const RenderEngineContainer = () => {
 		// `reopenedCount` changes only for a link followed from an address the router never opened
 		// (Navigate's addressOnly): that link may lead to the very address the router still has.
 	}, [pathParams['*'], location.search, reopenedCount()]);
+
+	useLayoutEffect(() => {
+		if (currentPageName) scrollNewPageToTop();
+	}, [currentPageName]);
 
 	useEffect(() => {
 		if (!location.hash) return;
