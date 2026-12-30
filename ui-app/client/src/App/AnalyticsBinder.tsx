@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { STORE_PREFIX } from '../constants';
 import { addListenerAndCallImmediately } from '../context/StoreContext';
+import { listenForGestures } from './featureTracking';
 import {
 	activateConsentedScripts,
 	applyEffectiveConsent,
@@ -119,6 +120,9 @@ function injectBeaconInDev(analytics: Record<string, unknown> | undefined) {
 export function AnalyticsBinder() {
 	useEffect(() => {
 		const cleanups: Array<() => void> = [];
+
+		// What starts a page function: see featureTracking.ts.
+		listenForGestures();
 
 		// `Store.application` arrives after boot, and consent is read from it, so this hangs
 		// off a listener rather than a one-shot read at mount.

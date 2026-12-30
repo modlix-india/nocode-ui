@@ -8,6 +8,7 @@ import {
 	TokenValueExtractor,
 } from '@fincity/kirun-js';
 import { MESSAGE_TYPE, addMessage } from '../../App/Messages/Messages';
+import { featureEnded, featureStarted } from '../../App/featureTracking';
 import { GLOBAL_CONTEXT_NAME } from '../../constants';
 import { ParentExtractorForRunEvent } from '../../context/ParentExtractor';
 import {
@@ -114,6 +115,7 @@ export const runEvent = async (
 
 	window.lastInteracted = Date.now();
 	const isRunningPath = `Store.functionExecutions.${page}.${flattenUUID(key)}.isRunning`;
+	const eid = `${key}_${shortUUID()}`;
 	try {
 		const def: FunctionDefinition = FunctionDefinition.from(functionDefinition);
 		const pageExtractor = PageStoreExtractor.getForContext(page);
@@ -177,7 +179,13 @@ export const runEvent = async (
 			valuesMap.set(pse.getPrefix(), pse);
 		}
 
-		const eid = `${key}_${shortUUID()}`;
+		featureStarted(
+			eid,
+			pageDefinition?.name ?? page,
+			functionDefinition.name,
+			(pageDefinition?.properties as any)?.onLoadEvent === key,
+		);
+
 		const functionRepository = new HybridRepository(
 			UI_FUN_REPO,
 			new PageDefintionFunctionsRepository(pageDefinition),
@@ -251,9 +259,11 @@ export const runEvent = async (
 		setData(isRunningPath, true);
 		const x = await runtime.execute(fep);
 		setData(isRunningPath, false);
+		featureEnded(eid, false);
 		return Promise.resolve(x);
 	} catch (error: any) {
 		setData(isRunningPath, false);
+		featureEnded(eid, true);
 		addMessage(MESSAGE_TYPE.ERROR, error, true, page);
 		console.error(error);
 		return Promise.resolve(error);
