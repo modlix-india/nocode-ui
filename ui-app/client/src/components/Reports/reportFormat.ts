@@ -1,4 +1,4 @@
-import { NumberFormatStyle, ReportColumn, ReportSuccess } from './reportTypes';
+import { NumberFormatStyle, ReportColumn, CatalogSource, ReportSuccess } from './reportTypes';
 
 /**
  * Value formatting for report widgets, all through Intl.
@@ -186,6 +186,31 @@ export function comparePeriodsText(
 	return a && b ? `${a}, against ${b}` : undefined;
 }
 
+/**
+ * ADZ-2838: the result's columns with the catalog's `whole` on them: a measure over a field (or a function
+ * source's column) that is a count of things. An average keeps its decimals. The compare column follows.
+ */
+export function markWhole(
+	out: ReportSuccess,
+	source: Pick<CatalogSource, 'fields' | 'columns'> | undefined,
+	measures: ReadonlyArray<{ fn?: string; field?: string; as?: string }> | undefined,
+): ReportSuccess {
+	const isWhole = (key: string): boolean => {
+		const m = measures?.find(x => x.as === key);
+		if (m) return m.fn !== 'AVG' && !!m.field && source?.fields?.[m.field]?.whole === true;
+		return source?.columns?.[key]?.whole === true;
+	};
+	if (!out.columns.some(c => isWhole(c.key))) return out;
+	return {
+		...out,
+		columns: out.columns.map(c =>
+			isWhole(c.key) || isWhole(c.compareOf ?? '') || isWhole(c.key.replace(/_cmp$/, ''))
+				? { ...c, whole: true }
+				: c,
+		),
+	};
+}
+
 /** One measure value as text, honouring the column format and the widget's number format. */
 export function formatMeasure(
 	value: any,
@@ -203,8 +228,16 @@ export function formatMeasure(
 		case 'PERCENT':
 			return formatPercent(value, opts);
 		default:
-			return formatNumber(value, opts);
+			return formatNumber(column?.whole ? wholeOf(value, opts) : value, opts);
 	}
+}
+
+/** A `whole` count rounded, unless the widget asks for decimals or a percent itself. */
+function wholeOf(value: any, opts?: FormatOptions) {
+	const n = toNumber(value);
+	const nf = opts?.numberFormat;
+	if (n === undefined || nf?.style === 'percent' || (nf?.decimals ?? 0) > 0) return value;
+	return Math.round(n);
 }
 
 /** One cell, as text. Dimensions with a lookup show `<key>_label` (CONTRACT section 3). */

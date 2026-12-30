@@ -356,6 +356,8 @@ export interface ReportColumn {
 	format?: ColumnFormat;
 	currency?: string;
 	hidden?: boolean;
+	/** ADZ-2838: a count that is shown whole (set by the UI from the catalog's `whole`, markWhole). */
+	whole?: boolean;
 	/** Set by the UI on `<m>_cmp` / `<m>_delta_pct` columns: shown in tables, never drawn as a measure. */
 	role?: 'compare';
 	/** The runner's tags on compare columns: the measure compared / changed. */
@@ -423,6 +425,11 @@ export interface CatalogField {
 	dateOnly?: boolean;
 	/** ADZ-2815: which way is good for this measure (a KPI change is coloured by it). */
 	better?: Better;
+	/**
+	 * ADZ-2838: a count of things, shown as a whole number even when the platform counts parts of one
+	 * (Google's 0.33 of a conversion). The value itself is not changed: ratios and sums keep the exact number.
+	 */
+	whole?: boolean;
 }
 
 /**
