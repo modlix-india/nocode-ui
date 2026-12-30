@@ -24,6 +24,7 @@ import { SubHelperComponent } from '../HelperComponents/SubHelperComponent';
 import { IconHelper } from '../util/IconHelper';
 import { getRenderData } from '../util/getRenderData';
 import useDefinition from '../util/useDefinition';
+import FittedSlides, { onPerScreen, perScreen, SlideEntry } from './FittedSlides';
 import SmallCarouselStyle from './SmallCarouselStyle';
 import { propertiesDefinition, stylePropertiesDefinition } from './smallCarouselProperties';
 import { styleProperties, styleDefaults } from './smallCarouselStyleProperties';
@@ -86,6 +87,29 @@ function SmallCarousel(props: Readonly<ComponentProps>) {
 			indicatorShowNumbers,
 			showIndicatorArrows,
 			analyticsLabel,
+			slidesVisible,
+			slidesVisibleTablet,
+			slidesVisibleMobile,
+			slidesGap,
+			slidesGapTablet,
+			slidesGapMobile,
+			continuousMove,
+			loopSlides,
+			slideEffect,
+			slidesOwnSize,
+			slidesOwnSizeTablet,
+			slidesOwnSizeMobile,
+			centerSlide,
+			centerSlideTablet,
+			centerSlideMobile,
+			slidesWrap,
+			slidesWrapTablet,
+			slidesWrapMobile,
+			slidesRowGap,
+			sideSlidesScale,
+			sideSlidesOpacity,
+			repeatSlides,
+			heightOfSlide,
 		} = {},
 	} = useDefinition(
 		definition,
@@ -211,6 +235,8 @@ function SmallCarousel(props: Readonly<ComponentProps>) {
 	}
 
 	const isVertical = designType === '_vertical';
+	// So many slides on each screen: drawn by FittedSlides, and nothing below measures or moves them.
+	const fitted = Number(slidesVisible) > 0 && !isVertical;
 
 	useEffect(() => {
 		innerSlideItems?.current?.forEach((elem: any, index: number) => {
@@ -368,7 +394,7 @@ function SmallCarousel(props: Readonly<ComponentProps>) {
 	};
 
 	useEffect(() => {
-		if (childrenEntries.length <= 1 || childWidth < 5 || childHeight < 5) return;
+		if (fitted || childrenEntries.length <= 1 || childWidth < 5 || childHeight < 5) return;
 
 		if (firstTime) applyTransform(0);
 
@@ -405,7 +431,61 @@ function SmallCarousel(props: Readonly<ComponentProps>) {
 		slideSpeed,
 		animationDuration,
 		slidesToScroll,
+		fitted,
 	]);
+
+	if (fitted) {
+		const fade = slideEffect === 'fade';
+		const up = slideEffect === 'up';
+		const visible: [number, number, number] = fade
+			? [1, 1, 1]
+			: perScreen(slidesVisible, slidesVisibleTablet, slidesVisibleMobile);
+		const across = (a: any, b: any, c: any) =>
+			fade || up ? onPerScreen(false, false, false) : onPerScreen(a, b, c);
+		const wideGap = Number(slidesGap) || 0;
+		const tabletGap = Number(slidesGapTablet ?? wideGap) || 0;
+		return (
+			<FittedSlides
+				entries={childrenEntries as SlideEntry[]}
+				props={props}
+				resolvedStyles={resolvedStyles}
+				arrows={[<LeftArrow key="prev" />, <RightArrow key="next" />]}
+				settings={{
+					visible,
+					gap: [wideGap, tabletGap, Number(slidesGapMobile ?? tabletGap) || 0],
+					continuous: !!continuousMove && !fade,
+					fade,
+					up,
+					ownSizes: across(slidesOwnSize, slidesOwnSizeTablet, slidesOwnSizeMobile),
+					centers: across(centerSlide, centerSlideTablet, centerSlideMobile),
+					wraps: across(slidesWrap, slidesWrapTablet, slidesWrapMobile),
+					rowGap: Number(slidesRowGap) || 0,
+					sideScale: Number(sideSlidesScale) || 1,
+					repeat: !!repeatSlides,
+					heightOfSlide: !!heightOfSlide && !up,
+					sideOpacity: Number(sideSlidesOpacity ?? 1),
+					loop: loopSlides !== false,
+					autoPlay: !!autoPlay,
+					backward: autoPlayDirection === 'backward',
+					slideSpeed: Number(slideSpeed) || 0,
+					animationDuration: Number(animationDuration) || 0,
+					easing,
+					slidesToScroll,
+					pauseOnHover: !!pauseOnHover,
+					showArrows: !!showArrowButtons,
+					arrowsOnHover: !!showArrowButtonsOnHover,
+					showIndicators: !!showIndicators,
+					indicatorPosition,
+					indicatorShape,
+					indicatorFill,
+					indicatorShowNumbers: !!indicatorShowNumbers,
+					prevImage,
+					nextImage,
+					analyticsLabel,
+				}}
+			/>
+		);
+	}
 
 	let { prevButton, buttonGroup, nextButton } = makeArrowButtons(
 		showArrowButtons,
