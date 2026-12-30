@@ -20,6 +20,7 @@ import { getData } from '../context/StoreContext';
 import { ComponentProperty } from '../types/common';
 import { pathFromParams, queryParamsSerializer } from './utils';
 import { shortUUID } from '../util/shortUUID';
+import { serverAnswered } from '../App/featureTracking';
 import { errorEventData } from '../App/Messages/messageDetails';
 
 const SIGNATURE = new FunctionSignature('DeleteData')
@@ -116,6 +117,7 @@ export class DeleteData extends AbstractFunction {
 				paramsSerializer: params => queryParamsSerializer(params)?.[1] ?? '',
 				headers,
 			});
+			serverAnswered(context.getExecutionId(), true);
 
 			return new FunctionOutput([
 				EventResult.outputOf(
@@ -131,6 +133,7 @@ export class DeleteData extends AbstractFunction {
 			// abort - has no `err.response`, so reading through it threw inside the
 			// catch and the caller got a TypeError instead of the error event.
 			const res = err?.response;
+			serverAnswered(context.getExecutionId(), false);
 			return new FunctionOutput([
 				EventResult.of(
 					Event.ERROR,
