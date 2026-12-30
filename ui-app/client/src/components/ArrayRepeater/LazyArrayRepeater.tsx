@@ -763,6 +763,12 @@ function toRepeaterEntries(dataType: string, value: any): any[][] {
 	return [];
 }
 
+// Object keys are always strings, and as strings "10" sorts before "2". A key that is a whole number
+// is ordered as that number, so the eleventh row stays after the tenth.
+function toOrderableIndex(key: any): any {
+	return typeof key === 'string' && /^\d+$/.test(key) ? Number(key) : key;
+}
+
 function processArrayValue(
 	repData: any[][],
 	setRepeaterData: (v: any[]) => void,
@@ -789,7 +795,7 @@ function processArrayValue(
 	if (orderKey && valuesMap) {
 		repData = repData
 			.map(e => {
-				if (orderKey === '__index') return [e[0], e];
+				if (orderKey === '__index') return [toOrderableIndex(e[0]), e];
 				dvExtractor.setData(e[1]);
 				const ev = new ExpressionEvaluator(`Data.${orderKey}`);
 				const value = ev.evaluate(valuesMap);
@@ -804,8 +810,8 @@ function processArrayValue(
 					return orderDirection === 'asc' ? aValue - bValue : bValue - aValue;
 				} else if (typeof aValue === 'string' || typeof bValue === 'string') {
 					return orderDirection === 'asc'
-						? aValue.localeCompare(bValue)
-						: bValue.localeCompare(aValue);
+						? String(aValue).localeCompare(String(bValue))
+						: String(bValue).localeCompare(String(aValue));
 				}
 				return 0;
 			})
