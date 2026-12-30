@@ -3,11 +3,10 @@ import { STORE_PREFIX } from '../constants';
 import { addListenerAndCallImmediately } from '../context/StoreContext';
 import {
 	activateConsentedScripts,
-	applyConsentToBeacon,
-	getConsentCookieName,
+	applyEffectiveConsent,
 	isFramedForDesign,
 	publishConsentState,
-	readConsentRecord,
+	syncConsentWithSignIn,
 } from './analyticsConsent';
 
 /**
@@ -140,15 +139,22 @@ export function AnalyticsBinder() {
 					// A visitor who already answered on a previous visit must not be asked
 					// again, and must not spend this page load unmeasured. The beacon is
 					// held back until analytics is granted, so this is also what loads it on
-					// a return visit; a visitor who declined, or has not answered, causes no
-					// request to the analytics host at all.
-					const record = readConsentRecord(
-						getConsentCookieName(app.properties?.analytics),
-					);
-					if (record) applyConsentToBeacon(record);
-					else if (isFramedForDesign()) activateConsentedScripts('analytics', true);
+					// a return visit; a visitor who is not signed in and has declined, or not
+					// answered, causes no request to the analytics host at all.
+					if (!applyEffectiveConsent() && isFramedForDesign())
+						activateConsentedScripts('analytics', true);
 				},
 				`${STORE_PREFIX}.application`,
+			),
+		);
+
+		// Signing in counts as agreeing to analytics, and signing out takes that back.
+		// `Login` and `Logout` do both without a page load, so it cannot wait for one.
+		cleanups.push(
+			addListenerAndCallImmediately(
+				undefined,
+				() => syncConsentWithSignIn(),
+				`${STORE_PREFIX}.auth`,
 			),
 		);
 
