@@ -23,6 +23,7 @@ import { ShortcutModifierHold } from '../shortcuts/ShortcutModifierHold';
 import { ShortcutCheatSheet } from '../shortcuts/ShortcutCheatSheet';
 import { resumePushAfterSignIn } from '../util/pushGate';
 import { startAppUpdateWatch } from '../util/appUpdate';
+import { markScroll } from '../util/scrollMark';
 
 // In design mode we are listening to the messages from editor
 
@@ -491,3 +492,4 @@ function setScrollDetails() {
 setDeviceType(ssrDeviceWidth);
 window.addEventListener('resize', setDeviceType);
 window.addEventListener('scroll', setScrollDetails);
+window.addEventListener('scroll', markScroll, { passive: true });
