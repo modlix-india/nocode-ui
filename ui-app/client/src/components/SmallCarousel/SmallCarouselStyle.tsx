@@ -5,6 +5,23 @@ import { processStyleDefinition, processStyleValueWithFunction } from '../../uti
 import { styleProperties, styleDefaults } from './smallCarouselStyleProperties';
 const PREFIX = '.comp.compSmallCarousel';
 
+// A slide in the middle, slides of their own width and all slides in rows: each may be so on one screen only.
+function fittedAt(i: number): string {
+	const on = `${PREFIX}._fitted`;
+	const rules = `
+        ${on} { --c: 0; --wrap: 0; }
+        ${on}._c${i} { --c: 1; }
+        ${on} ._fitSlide { flex: 0 0 calc(var(--step) - var(--g)); }
+        ${on}._o${i} ._fitSlide { flex: 0 0 auto; }
+        ${on} ._fitTrack { flex-wrap: nowrap; width: 100%; --step: calc((100% + var(--g)) / var(--n)); }
+        ${on}._w${i} { --wrap: 1; }
+        ${on}._w${i} ._fitTrack { flex-wrap: wrap; width: calc(100% + var(--g)); height: auto; row-gap: var(--rg); transform: none; --step: calc(100% / var(--n) - 0.02px); }
+        ${on}._w${i} ._fitCopy { display: none; }`;
+	return i === 1
+		? rules
+		: `@media screen and (max-width: ${i === 2 ? 1024 : 640}px) {${rules}\n    }`;
+}
+
 export default function SmallCarouselStyle({
 	theme,
 }: Readonly<{ theme: Map<string, Map<string, string>> }>) {
@@ -242,6 +259,76 @@ export default function SmallCarouselStyle({
     ${PREFIX} .indicator-button.fill-solid:not(.active) {
         background: #E3E6EA;
     }
+
+    /* So many slides on each screen (FittedSlides): --n of them share the width, --g apart, and --at is the first. */
+    ${PREFIX}._fitted { display: block; height: auto; --n: var(--n1); --g: var(--g1); }
+    @media screen and (max-width: 1024px) { ${PREFIX}._fitted { --n: var(--n2); --g: var(--g2); } }
+    @media screen and (max-width: 640px) { ${PREFIX}._fitted { --n: var(--n3); --g: var(--g3); } }
+    ${PREFIX}._fitted ._fitWindow { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: pan-y; }
+    ${PREFIX}._fitted ._fitTrack {
+        display: flex;
+        width: 100%;
+        height: 100%;
+        --step: calc((100% + var(--g)) / var(--n));
+        transform: translateX(calc(var(--at, 0) * -1 * var(--step) + var(--drag, 0px)));
+    }
+    ${PREFIX}._fitted ._fitSlide {
+        display: flex;
+        flex-direction: column;
+        flex: 0 0 calc(var(--step) - var(--g));
+        margin-right: var(--g);
+        min-width: 0;
+        box-sizing: border-box;
+    }
+    ${PREFIX}._fitted._center ._fitTrack {
+        transform: translateX(calc(var(--at, 0) * -1 * var(--step) + var(--c) * (100% - var(--step) + var(--g)) / 2 + var(--drag, 0px)));
+    }
+    ${PREFIX}._fitted._ownSize ._fitTrack { transform: translateX(calc(var(--x, 0px) * -1 + var(--drag, 0px))); }
+    ${[1, 2, 3].map(fittedAt).join('\n')}
+    ${PREFIX}._fitted._up ._fitTrack { flex-direction: column; transform: translateY(calc(var(--at, 0) * -1 * var(--step))); }
+    ${PREFIX}._fitted._up ._fitSlide { margin-right: 0; margin-bottom: var(--g); min-height: 0; }
+    ${PREFIX}._fitted._slideHigh ._fitWindow { transition: height var(--fade); }
+    ${PREFIX}._fitted._slideHigh ._fitTrack { align-items: flex-start; height: auto; }
+    ${PREFIX}._fitted._sides ._fitSlide { transform: scale(var(--side)); opacity: var(--pale); transition: transform var(--fade), opacity var(--fade); }
+    ${PREFIX}._fitted._sides ._fitSlide._on { transform: none; opacity: 1; }
+    ${PREFIX}._fitted._fade ._fitTrack { display: grid; grid-template-columns: minmax(0, 1fr); transform: none; }
+    ${PREFIX}._fitted._fade ._fitSlide {
+        grid-area: 1 / 1;
+        margin-right: 0;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity var(--fade), visibility var(--fade);
+    }
+    ${PREFIX}._fitted._fade ._fitSlide._on { opacity: 1; visibility: visible; transition: opacity var(--fade); }
+    ${PREFIX}._fitted._still ._fitCopy { display: none; }
+    ${PREFIX}._fitted ._glide { animation: _fitGlide calc(var(--count) * var(--pace)) linear infinite; }
+    ${PREFIX}._fitted ._glide._backward { animation-direction: reverse; }
+    ${PREFIX}._fitted ._glide._pausable:hover { animation-play-state: paused; }
+    @keyframes _fitGlide {
+        from { transform: translateX(0); }
+        to { transform: translateX(calc(var(--count) * -1 * var(--step))); }
+    }
+    ${PREFIX}._fitted._ownSize ._glide { animation-name: _fitGlideOwn; }
+    @keyframes _fitGlideOwn {
+        from { transform: translateX(0); }
+        to { transform: translateX(calc(var(--whole, 0px) * -1)); }
+    }
+    ${PREFIX}._fitted._up ._glide { animation-name: _fitGlideUp; }
+    @keyframes _fitGlideUp {
+        from { transform: translateY(0); }
+        to { transform: translateY(calc(var(--count) * -1 * var(--step))); }
+    }
+    ${PREFIX}._fitted ._arrowButtons {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 1;
+        align-items: center;
+        justify-content: center;
+    }
+    ${PREFIX}._fitted ._arrowButtons._prev { left: 0; }
+    ${PREFIX}._fitted ._arrowButtons._next { right: 0; }
+    ${PREFIX}._fitted ._arrowButtons img { width: 100%; height: 100%; }
 
     ` + processStyleDefinition(PREFIX, styleProperties, styleDefaults, theme);
 	return <style id="SmallCarouselCss">{css}</style>;
