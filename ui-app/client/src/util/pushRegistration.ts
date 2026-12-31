@@ -202,10 +202,14 @@ export async function enablePush(prompt: boolean): Promise<PushResult> {
 	return { status: 'granted', registered };
 }
 
-/** Called after sign-in when permission is already granted: keeps the device current. */
+/**
+ * Called after sign-in: keeps the device current. The mobile app also asks here when the user
+ * has not decided yet (the phone shows its own question, no tap needed); a browser never does,
+ * as it ignores a prompt that no click started.
+ */
 export async function resumePush(): Promise<void> {
 	try {
-		await enablePush(false);
+		await enablePush(isNativeShell());
 	} catch (e) {
 		// Push is a nicety: a failure here must never reach the page.
 		console.warn('Push registration did not complete', e);

@@ -3090,7 +3090,7 @@ export default function PromptStyle({
 			bottom: calc(100% + 6px);
 			left: 0;
 			min-width: 220px;
-			max-height: 320px;
+			max-height: 480px;
 			overflow-y: auto;
 			background: ${t('colorSeven', '#fff')};
 			border: 1px solid ${t('borderColorNine', '#e5e5e5')};
@@ -3102,7 +3102,13 @@ export default function PromptStyle({
 			flex-direction: column;
 		}
 
+		${PREFIX} ._modelSelectorDropdown._below {
+			bottom: auto;
+			top: calc(100% + 6px);
+		}
+
 		${PREFIX} ._modelSelectorOption {
+			flex-shrink: 0;
 			display: flex;
 			align-items: center;
 			justify-content: space-between;
