@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ComponentProps } from '../../types/common';
 import {
 	PageStoreExtractor,
@@ -67,6 +67,7 @@ import { getHref } from '../util/getHref';
 import { PagePreview, type PreviewSurface } from './PagePreview';
 import { serialiseActiveData } from './editorContext';
 import { readPendingPrompt } from './pendingPrompt';
+import { modelListPlace, visibleBand, type ModelListPlace } from './modelListRoom';
 import {
 	DraftDescriptor,
 	applyDraftPatch,
@@ -1050,6 +1051,29 @@ function ModelSelector({
 		return () => document.removeEventListener('mousedown', handler);
 	}, [open]);
 
+	const listRef = useRef<HTMLDivElement>(null);
+	const [place, setPlace] = useState<ModelListPlace | undefined>();
+
+	// Layout effect : the list must not be painted at its uncut height first.
+	useLayoutEffect(() => {
+		if (!open) return;
+		const fit = () => {
+			const list = listRef.current;
+			if (!ref.current || !list) return;
+			setPlace(
+				modelListPlace(
+					ref.current.getBoundingClientRect(),
+					visibleBand(ref.current),
+					// The whole list with its borders, even while it is cut down.
+					list.scrollHeight + list.offsetHeight - list.clientHeight,
+				),
+			);
+		};
+		fit();
+		window.addEventListener('resize', fit);
+		return () => window.removeEventListener('resize', fit);
+	}, [open, models.length]);
+
 	const selectedLabel = models.find(m => m.id === selectedModel)?.name ?? 'Auto';
 
 	return (
@@ -1065,7 +1089,11 @@ function ModelSelector({
 				<i className="fa fa-chevron-down _modelSelectorChevron" />
 			</button>
 			{open && (
-				<div className="_modelSelectorDropdown">
+				<div
+					ref={listRef}
+					className={`_modelSelectorDropdown${place?.below ? ' _below' : ''}`}
+					style={place && { maxHeight: place.maxHeight }}
+				>
 					<button
 						className={`_modelSelectorOption${!selectedModel ? ' _active' : ''}`}
 						onClick={() => {
