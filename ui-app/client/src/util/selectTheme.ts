@@ -25,6 +25,9 @@ import {
 /** Counts applies, so a slow one finishing after a newer one does not win. */
 let applySequence = 0;
 
+/** Choices of a theme that are still loading it. */
+let choosing = 0;
+
 /**
  * Put a theme on the running app without remembering it anywhere.
  *
@@ -60,8 +63,18 @@ export async function selectTheme(name: string): Promise<string | undefined> {
 	const resolved = resolveThemeName(application, { requested: name });
 	if (!resolved) return undefined;
 
-	setData(STORE_PATH_USER_THEME, resolved);
-	await applyTheme(resolved);
+	const before = getDataFromPath(STORE_PATH_USER_THEME, []);
+	choosing++;
+	try {
+		setData(STORE_PATH_USER_THEME, resolved);
+		await applyTheme(resolved);
+	} catch (error) {
+		// Not worn, so not chosen either: a page would wait for it for ever.
+		setData(STORE_PATH_USER_THEME, before);
+		throw error;
+	} finally {
+		choosing--;
+	}
 
 	writeThemeCookie(appCode, resolved);
 	await writeThemePersonalization(appCode, resolved);
@@ -82,10 +95,17 @@ export function themeForPage(pageDefinition: any): string | undefined {
 	);
 }
 
-/** True while the page is waiting for its theme to replace the one showing. */
+/**
+ * True while the page is waiting for its theme to replace the one showing.
+ *
+ * Not while the visitor's choice is loading: the page goes on in the theme it wears until
+ * `selectTheme` changes both at once. Waiting there hid a page that was already open, and
+ * nothing drew it again afterwards, so a theme that took a second to load left it blank.
+ */
 export function pageThemePending(pageDefinition: any): boolean {
 	const wanted = themeForPage(pageDefinition);
-	return !!wanted && wanted !== getDataFromPath(STORE_PATH_SELECTED_THEME, []);
+	if (!wanted || wanted === getDataFromPath(STORE_PATH_SELECTED_THEME, [])) return false;
+	return !choosing || !!pageThemeName(getDataFromPath(STORE_PATH_APP, []), pageDefinition);
 }
 
 /**
