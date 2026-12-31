@@ -651,6 +651,8 @@ export function resolveOg(
 		plain: PLAIN_META_KEYS.map(([key, name]) => {
 			// A signed in page is never indexed, whatever its own robots says (PLAT-1549).
 			if (key === 'robots' && robots) return [name, robots] as [string, string];
+			// The record may say it too: one page serves records that are open and records that are not.
+			if (key === 'robots' && rec.robots) return [name, rec.robots] as [string, string];
 			const value =
 				key === 'description' ? firstOf(ph.description, s(key), description) : s(key);
 			return [name, value] as [string, string];
