@@ -7,6 +7,7 @@
 
 import type { TextSpan } from '../core/types';
 import { parseInlineMarks } from '../markdown/deserialize';
+import { isSameSiteLink } from '../../../util/sameSiteLink';
 
 const ESCAPES: Record<string, string> = {
 	'&': '&amp;',
@@ -60,8 +61,12 @@ function spanToHtml(span: TextSpan): string {
 				break;
 			case 'link': {
 				const href = safeHref(mark.attrs?.href);
-				if (href)
-					html = `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${html}</a>`;
+				if (href) {
+					const own = isSameSiteLink(href)
+						? ''
+						: ' target="_blank" rel="noopener noreferrer"';
+					html = `<a href="${escapeHtml(href)}"${own}>${html}</a>`;
+				}
 				break;
 			}
 			case 'highlight': {
