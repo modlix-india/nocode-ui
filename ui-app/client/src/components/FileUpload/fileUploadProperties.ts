@@ -207,6 +207,14 @@ const propertiesDefinition: Array<ComponentPropertyDefinition> = [
 		defaultValue: '1000000',
 	},
 	{
+		name: 'maxFileSizeByType',
+		schema: SCHEMA_STRING_COMP_PROP,
+		displayName: 'Maximum file size by type (In bytes)',
+		group: ComponentPropertyGroup.ADVANCED,
+		description:
+			'Comma separated types with a maximum of their own, for example "image/*: 5242880, video/*: 16777216, .amr: 16777216". The first type that fits the file counts; any other file has the Maximum file size.',
+	},
+	{
 		name: 'videoCodecs',
 		schema: SCHEMA_STRING_COMP_PROP,
 		displayName: 'Allowed video codecs (MP4 and 3GP)',
