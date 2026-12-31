@@ -2939,6 +2939,66 @@ export default function PromptStyle({
 			color: ${t('promptTertiaryFontColor', '#9b9b9b')};
 		}
 
+		/* ─── Empty chat on a short screen ───
+		   A laptop at 125% browser zoom and more. At full size the welcome text and the
+		   quick actions do not fit above and below the input box and were cut (LZ-870).
+		   Kept after the input rules: same specificity, so the later one wins. */
+		@media (max-height: 680px) {
+			${PREFIX} ._promptEmpty ._promptMessagesInner {
+				padding: 8px 16px;
+			}
+
+			${PREFIX} ._promptEmpty ._emptyState {
+				padding: 0;
+			}
+
+			${PREFIX} ._promptEmpty ._emptyTitle {
+				font-size: 18px;
+			}
+
+			${PREFIX} ._promptEmpty ._promptInputWrapper {
+				padding-bottom: 8px;
+			}
+
+			${PREFIX} ._promptEmpty ._quickActions {
+				gap: 8px;
+				margin-top: 0;
+				padding: 0 16px 8px;
+				box-sizing: border-box;
+				flex-shrink: 0;
+			}
+
+			${PREFIX} ._promptEmpty ._quickActions._list {
+				flex-direction: row;
+				flex-wrap: wrap;
+				justify-content: center;
+			}
+
+			${PREFIX} ._promptEmpty ._quickActionItem {
+				gap: 6px;
+				padding: 6px 10px;
+				font-size: 13px;
+			}
+
+			/* Room for the send button under a long question; !important because InputBar
+			   writes overflow-y inline for the full 200px box. Not while it is empty: a
+			   wrapped placeholder would show a scrollbar with nothing to scroll. */
+			${PREFIX} ._inputContainer textarea:not(:placeholder-shown) {
+				max-height: 96px;
+				overflow-y: auto !important;
+			}
+		}
+
+		@media (max-height: 480px) {
+			${PREFIX} ._promptEmpty ._emptyTitle {
+				font-size: 14px;
+			}
+
+			${PREFIX} ._promptEmpty ._promptMessagesInner {
+				padding: 4px 16px;
+			}
+		}
+
 		${PREFIX} ._inputActions {
 			display: flex;
 			align-items: center;
