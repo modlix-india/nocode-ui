@@ -63,3 +63,50 @@ describe('getPositions horizontal clamp', () => {
 		expect(tipStyle).toEqual({ left: `calc(50% - ${8 - (20 - 100)}px)` });
 	});
 });
+
+describe('getPositions vertical side', () => {
+	const bell = rect(1200, 14, 26, 26);
+
+	// The bell of leadzump on a laptop at 150% : 551px of window, a 544px panel. It went above
+	// the bell, off the top of the screen.
+	it('stays below a trigger at the top when the panel fits on neither side', () => {
+		setViewport(1277, 551);
+		const p = getPositions('bottom-end' as any, bell, rect(0, 0, 362, 544))! as any;
+		expect(p.coords).toEqual({ top: 40, right: 1277 - 1226 });
+		expect(p.tipPosition).toBe('topTip');
+		expect(p.maxHeight).toBe(551 - 40 - 8);
+	});
+
+	it('goes above a trigger near the bottom when the panel fits on neither side', () => {
+		setViewport(1277, 551);
+		const p = getPositions(
+			'bottom-end' as any,
+			rect(1200, 500, 26, 26),
+			rect(0, 0, 362, 544),
+		)! as any;
+		expect(p.coords).toEqual({ bottom: 51, right: 1277 - 1226 });
+		expect(p.maxHeight).toBe(500 - 8);
+	});
+
+	it('flips to the side that has the room, without a cap', () => {
+		setViewport(1277, 551);
+		const up = getPositions(
+			'bottom-end' as any,
+			rect(1200, 450, 26, 26),
+			rect(0, 0, 362, 300),
+		)! as any;
+		expect(up.coords.bottom).toBe(101);
+		expect(up.maxHeight).toBeUndefined();
+		const down = getPositions('top-end' as any, bell, rect(0, 0, 362, 300))! as any;
+		expect(down.coords.top).toBe(40);
+		expect(down.maxHeight).toBeUndefined();
+	});
+
+	it('keeps the asked for side when both have the room', () => {
+		setViewport(1277, 900);
+		const box = rect(1200, 440, 26, 26);
+		const panel = rect(0, 0, 362, 300);
+		expect((getPositions('top' as any, box, panel)! as any).coords.bottom).toBe(460);
+		expect((getPositions('bottom' as any, box, panel)! as any).coords.top).toBe(466);
+	});
+});
