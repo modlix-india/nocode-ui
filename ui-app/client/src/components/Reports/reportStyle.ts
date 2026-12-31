@@ -164,6 +164,10 @@ export function reportCss(prefix: string): string {
 	${P} ._rpIconBtn:disabled { opacity: 0.4; cursor: default; }
 	${P} ._rpInput, ${P} ._rpSelect { font: inherit; color: var(--rp-text); background: var(--rp-surface); border: 1px solid var(--rp-border); border-radius: 6px; min-height: 32px; padding: 4px 8px; min-width: 0; max-width: 100%; }
 	${P} ._rpLabel { display: flex; flex-direction: column; gap: 4px; font: var(--rp-small-font); color: var(--rp-muted); min-width: 0; }
+	/* CXZ-1791: the X sits between the date and the browser's own calendar icon; the fixed width keeps the bar still when it comes and goes. */
+	${P} ._rpDateBox { position: relative; display: inline-flex; width: 156px; max-width: 100%; }
+	${P} ._rpDateBox > ._rpInput { width: 100%; }
+	${P} ._rpDateBox > ._rpDateClear { position: absolute; top: 50%; right: 30px; width: 20px; height: 20px; transform: translateY(-50%); }
 	${P} ._rpRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 	${P} ._rpMuted { color: var(--rp-muted); font: var(--rp-small-font); }
 	${P} ._rpError { color: var(--rp-error); }

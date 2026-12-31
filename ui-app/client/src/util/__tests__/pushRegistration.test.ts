@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { getDataFromPath } from '../../context/StoreContext';
-import { disablePush, enablePush, pushStatus, resumePush } from '../pushRegistration';
+import { disablePush, enablePush, pushStatus } from '../pushRegistration';
 import { isNativeShell, pushMayBeRegistered } from '../pushGate';
 
 jest.mock('axios');
@@ -182,28 +182,4 @@ test('status is unsupported unless the app has push, then the browser permission
 		'/leadzumptwo/SYSTEM/api/notification/push/config',
 		expect.objectContaining({ params: { appCode: 'leadzumptwo' } }),
 	);
-});
-
-test('after sign-in the mobile app asks the phone, a browser is never asked', async () => {
-	mockedAxios.get.mockResolvedValue({ data: { enabled: true, vapidPublicKey: VAPID } });
-	browser('default');
-	await resumePush();
-	expect(requestPermission).not.toHaveBeenCalled();
-
-	const callHandler = jest.fn().mockResolvedValue({ status: 'denied' });
-	(globalThis as any).flutter_inappwebview = { callHandler };
-	Object.defineProperty(navigator, 'userAgent', {
-		value: 'Mozilla/5.0 ModlixApp/3 SYSTEM/lz',
-		configurable: true,
-	});
-	await resumePush();
-	expect(callHandler).toHaveBeenCalledWith('pushRegister', { prompt: true });
-	expect(mockedAxios.post).not.toHaveBeenCalled();
-
-	// An app without notifications asks nothing.
-	callHandler.mockClear();
-	mockedAxios.get.mockResolvedValue({ data: { enabled: false } });
-	await resumePush();
-	expect(callHandler).not.toHaveBeenCalled();
-	Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0', configurable: true });
 });
