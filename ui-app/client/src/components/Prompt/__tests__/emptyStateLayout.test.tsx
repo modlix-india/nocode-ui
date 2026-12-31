@@ -28,4 +28,18 @@ describe('empty chat layout', () => {
 	it('never shrinks the input box', () => {
 		expect(rule('.comp.compPrompt ._promptInputWrapper')).toContain('flex-shrink: 0');
 	});
+
+	// At 175% and 200% browser zoom a laptop screen is about 400px high: at full size
+	// the welcome text and the quick actions were cut there.
+	it('makes the welcome text and the quick actions compact on a short screen', () => {
+		const all = renderToStaticMarkup(<PromptStyle theme={new Map()} />).replace(/\s+/g, ' ');
+		const short = all.slice(all.indexOf('@media (max-height: 680px)'));
+		expect(short).toContain('._promptEmpty ._emptyTitle { font-size: 18px; }');
+		expect(short).toContain('._promptEmpty ._quickActions._list { flex-direction: row;');
+		expect(short).toContain('@media (max-height: 480px)');
+		// The same specificity as the full size rules, so it has to come after them.
+		expect(all.indexOf('@media (max-height: 680px)')).toBeGreaterThan(
+			all.indexOf('._inputContainer textarea {'),
+		);
+	});
 });
