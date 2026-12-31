@@ -655,13 +655,16 @@ export default function PromptStyle({
 			flex-direction: column;
 		}
 
+		/* On a short panel the welcome text gives up its room and scrolls: when it could
+		   not shrink it pushed the input box below the bottom edge (LZ-870). flex-start,
+		   because centred text taller than its box loses its first lines above the scroll. */
 		${PREFIX} ._promptEmpty ._promptMessages {
-			flex: none;
+			flex: 0 1 auto;
+			min-height: 0;
 			margin-top: auto;
 			display: flex;
-			align-items: center;
+			align-items: flex-start;
 			justify-content: center;
-			overflow: visible;
 		}
 
 		${PREFIX} ._promptEmpty ._promptInputWrapper:last-child {
@@ -2753,6 +2756,7 @@ export default function PromptStyle({
 
 		/* ─── Input area ─── */
 		${PREFIX} ._promptInputWrapper {
+			flex-shrink: 0;
 			padding: 0 16px 16px;
 			transition: margin-top 0.3s ease;
 		}
