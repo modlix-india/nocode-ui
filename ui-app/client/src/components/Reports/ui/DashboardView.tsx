@@ -79,7 +79,7 @@ import {
 	SessionFilter,
 	VIEW_LABELS,
 } from '../reportTypes';
-import { Icon, MultiPick, PickOption, useDismiss } from './common';
+import { DateBox, Icon, MultiPick, PickOption, useDismiss } from './common';
 import { useCatalog, useWidth } from './hooks';
 import { EditorValue, ReportEditorView } from './ReportEditorView';
 import { ReportWidgetView, WidgetAction, WidgetExportApi } from './ReportWidgetView';
@@ -1117,34 +1117,16 @@ export function DashboardView(props: Readonly<DashboardViewProps>) {
 									</label>
 									{filters.period === 'CUSTOM' ? (
 										<>
-											<label className="_rpLabel">
-												From
-												<input
-													className="_rpInput"
-													type="date"
-													value={filters.from ?? ''}
-													onChange={e =>
-														setFilters(f => ({
-															...f,
-															from: e.target.value,
-														}))
-													}
-												/>
-											</label>
-											<label className="_rpLabel">
-												To
-												<input
-													className="_rpInput"
-													type="date"
-													value={filters.to ?? ''}
-													onChange={e =>
-														setFilters(f => ({
-															...f,
-															to: e.target.value,
-														}))
-													}
-												/>
-											</label>
+											<DateBox
+												label="From"
+												value={filters.from}
+												onChange={v => setFilters(f => ({ ...f, from: v }))}
+											/>
+											<DateBox
+												label="To"
+												value={filters.to}
+												onChange={v => setFilters(f => ({ ...f, to: v }))}
+											/>
 										</>
 									) : null}
 									{(catalog.quickFilters ?? []).map(f =>
