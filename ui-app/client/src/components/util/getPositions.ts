@@ -13,7 +13,7 @@ enum Position {
 	RightEnd = 'right-end',
 }
 
-// Gap kept between a horizontally clamped popover and the edge of the viewport.
+// Gap kept between a clamped popover and the edge of the viewport.
 const VIEWPORT_EDGE = 8;
 
 export default function getPositions(position: Position, boxRect: DOMRect, popoverRect: DOMRect) {
@@ -71,34 +71,39 @@ export default function getPositions(position: Position, boxRect: DOMRect, popov
 		const topCoords = position.includes('end')
 			? { bottom: bottom, right: right }
 			: { bottom: bottom, left: left };
-		if (top + popoverRect.height > bodyHeight) {
-			return {
-				coords: topCoords,
-				tipPosition: 'bottomTip',
-				tipStyle: xAsixTipStyle,
-				marginContainer: { marginBottom: '14px' },
-			};
+
+		// The asked for side when it has the room, else the other one. When neither has it, the
+		// roomier side, with the height the caller can cap the panel to. A panel too tall for the
+		// space below used to go above its trigger without a look at the space there, so one
+		// opened from the top bar of a short window was drawn off the top of the screen.
+		const fitsBelow = top + popoverRect.height <= bodyHeight;
+		const fitsAbove = popoverRect.height <= boxRect.y;
+		const roomBelow = bodyHeight - top;
+		const roomAbove = boxRect.y;
+
+		let below = position.includes('bottom');
+		let maxHeight: number | undefined;
+		if (fitsBelow !== fitsAbove) {
+			below = fitsBelow;
+		} else if (!fitsBelow) {
+			below = roomBelow >= roomAbove;
+			maxHeight = Math.max(0, Math.max(roomBelow, roomAbove) - VIEWPORT_EDGE);
 		}
-		if (bodyHeight - bottom - popoverRect.height < 0) {
-			return {
-				coords: bottomCoords,
-				tipPosition: 'topTip',
-				tipStyle: xAsixTipStyle,
-				marginContainer: { marginTop: '14px' },
-			};
-		}
-		return position.includes('bottom')
+
+		return below
 			? {
 					coords: bottomCoords,
 					tipPosition: 'topTip',
 					tipStyle: xAsixTipStyle,
 					marginContainer: { marginTop: '14px' },
+					maxHeight,
 				}
 			: {
 					coords: topCoords,
 					tipPosition: 'bottomTip',
 					tipStyle: xAsixTipStyle,
 					marginContainer: { marginBottom: '14px' },
+					maxHeight,
 				};
 	}
 
