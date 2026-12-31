@@ -329,7 +329,7 @@ export default function DnDTopBar({
 
 	const updatePageProperties = useCallback(
 		(
-			propType: 'title' | 'simple' | 'compprop' | 'seo' | 'permission',
+			propType: 'title' | 'icon' | 'simple' | 'compprop' | 'seo' | 'permission',
 			propName: string,
 			value: any,
 		) => {
@@ -352,6 +352,10 @@ export default function DnDTopBar({
 					if (isNullValue(value.value) && isNullValue(value.location?.expression))
 						delete page.properties.title.append;
 					else page.properties.title.append = value as ComponentProperty<string>;
+			} else if (propType === 'icon') {
+				if (!value?.value && !value?.location?.expression && !value?.location?.value)
+					delete page.properties.icon;
+				else page.properties.icon = value as ComponentProperty<string>;
 			} else if (propType === 'seo') {
 				if (!page.properties.seo) page.properties.seo = {};
 				if (isNullValue(value.value) && isNullValue(value.location?.expression))
@@ -501,6 +505,25 @@ export default function DnDTopBar({
 									}}
 									value={properties?.title?.append}
 									onChange={v => updatePageProperties('title', 'append', v)}
+									storePaths={storePaths}
+									slaveStore={slaveStore}
+									editPageName={editPageName}
+									pageOperations={pageOperations}
+								/>
+							</div>
+							<div className="_eachProp">
+								<div className="_propLabel">Page Icon</div>
+								<PropertyValueEditor
+									propDef={{
+										name: 'icon',
+										displayName: 'Page Icon',
+										description:
+											"The picture in the browser tab while this page is open. Unset, the application's own.",
+										schema: SCHEMA_STRING_COMP_PROP,
+										editor: ComponentPropertyEditor.IMAGE,
+									}}
+									value={properties?.icon}
+									onChange={v => updatePageProperties('icon', 'icon', v)}
 									storePaths={storePaths}
 									slaveStore={slaveStore}
 									editPageName={editPageName}
