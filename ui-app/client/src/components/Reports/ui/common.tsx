@@ -89,6 +89,49 @@ export function IconButton({
 }
 
 /**
+ * CXZ-1791: a date box with its own clear (X) inside it, shown while the box holds a date. The box
+ * keeps one width, so the bar does not move when the X comes and goes.
+ */
+export function DateBox({
+	label,
+	value,
+	onChange,
+}: Readonly<{ label: string; value: string | undefined; onChange: (v: string) => void }>) {
+	const inputRef = useRef<HTMLInputElement>(null);
+	return (
+		<label className="_rpLabel">
+			{label}
+			<span className="_rpDateBox">
+				<input
+					ref={inputRef}
+					className="_rpInput"
+					type="date"
+					aria-label={label}
+					value={value ?? ''}
+					onChange={e => onChange(e.target.value)}
+				/>
+				{value ? (
+					<button
+						type="button"
+						className="_rpIconBtn _rpDateClear"
+						title={`Clear ${label}`}
+						aria-label={`Clear ${label}`}
+						onClick={e => {
+							onChange('');
+							// From the keyboard the focus goes back to the box, as the X goes away.
+							// Not for a tap: a phone would open its date picker.
+							if (e.detail === 0) inputRef.current?.focus();
+						}}
+					>
+						<Icon name="fa-xmark" />
+					</button>
+				) : null}
+			</span>
+		</label>
+	);
+}
+
+/**
  * The runner leaves keys whose value is null out of a row; a table shows those cells blank
  * (a KPI shows a dash, a chart skips the point).
  */
