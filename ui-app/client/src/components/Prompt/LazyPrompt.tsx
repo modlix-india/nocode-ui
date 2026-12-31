@@ -2309,6 +2309,13 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 		const isNewMessage = messages.length !== prevMessageCountRef.current;
 		prevMessageCountRef.current = messages.length;
 
+		// An empty chat holds only the welcome text, which scrolls on a short panel:
+		// it is read from its first line, not followed to its last (LZ-870).
+		if (!messages.length) {
+			container.scrollTop = 0;
+			return;
+		}
+
 		if (!shouldAutoScrollRef.current) return;
 
 		// Instant scroll while the same message streams (keeps up with fast models).
@@ -2337,7 +2344,8 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 		const inner = messagesInnerRef.current;
 		if (!container || !inner) return;
 		const observer = new ResizeObserver(() => {
-			if (shouldAutoScrollRef.current) container.scrollTo({ top: container.scrollHeight });
+			if (prevMessageCountRef.current && shouldAutoScrollRef.current)
+				container.scrollTo({ top: container.scrollHeight });
 		});
 		observer.observe(inner);
 		return () => observer.disconnect();
@@ -4355,7 +4363,7 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 				)}
 				<div className="_scrollToBottomAnchor">
 					<button
-						className={`_scrollToBottom${isAtBottom ? ' _hidden' : ''}`}
+						className={`_scrollToBottom${isAtBottom || !messages.length ? ' _hidden' : ''}`}
 						onClick={handleScrollToBottom}
 						title="Scroll to bottom"
 						type="button"
