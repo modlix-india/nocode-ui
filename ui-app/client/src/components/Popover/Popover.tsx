@@ -73,6 +73,10 @@ function Popover(props: Readonly<ComponentProps>) {
 	const [margin, setMargin] = useState({});
 	const boxRef = React.useRef<HTMLDivElement>(null);
 	const popoverRef = React.useRef<HTMLDivElement>(null);
+	const containerRef = React.useRef<HTMLDivElement>(null);
+	// Set only while neither side of the trigger has room for the whole panel : it scrolls then.
+	const [maxHeight, setMaxHeight] = useState<number | undefined>();
+	const cappedRef = React.useRef(false);
 	const popChildren = Object.keys(children ?? {})
 		.map(e => pageDefinition.componentDefinition[e])
 		.sort((a: any, b: any) => {
@@ -88,14 +92,26 @@ function Popover(props: Readonly<ComponentProps>) {
 	const place = React.useCallback(() => {
 		if (!boxRef.current || !popoverRef.current) return;
 		const boxRect = boxRef.current.getBoundingClientRect();
-		const popoverRect = popoverRef.current.getBoundingClientRect();
+		let popoverRect = popoverRef.current.getBoundingClientRect();
+		const container = containerRef.current;
+		if (cappedRef.current && container) {
+			// Place by the height the panel wants, not by the one it was cut down to.
+			popoverRect = {
+				width: popoverRect.width,
+				height: popoverRect.height + container.scrollHeight - container.clientHeight,
+			} as DOMRect;
+		}
 
 		let positions = getPositions(position, boxRect, popoverRect)!;
+		const room = 'maxHeight' in positions ? positions.maxHeight : undefined;
+		cappedRef.current = room !== undefined;
+		// The tip's margin is part of the panel's height but not of the container's.
+		setMaxHeight(room === undefined ? undefined : room - (showTip ? 14 : 0));
 		setCoords(positions.coords);
 		setTipPosition(positions.tipPosition);
 		setMargin(positions.marginContainer);
 		setTipStyle(positions.tipStyle!);
-	}, [position]);
+	}, [position, showTip]);
 
 	// Layout effect and not an effect : the popover is portalled to the end of the body, so an
 	// unpositioned absolute box would be painted at the bottom of the document for a frame,
@@ -103,10 +119,34 @@ function Popover(props: Readonly<ComponentProps>) {
 	React.useLayoutEffect(() => {
 		if (!isOpen) {
 			setCoords(undefined);
+			setMaxHeight(undefined);
+			cappedRef.current = false;
 			return;
 		}
 		place();
-	}, [isOpen, place, showTip]);
+	}, [isOpen, place]);
+
+	// The panel is placed as it opens, often before its data is in, and a list that arrived later
+	// grew past the edge of the window. Placed again only once it no longer fits (or is cut
+	// down), so a panel that merely changes size does not jump about under the pointer.
+	React.useEffect(() => {
+		const panel = popoverRef.current;
+		if (!isOpen || !panel || typeof ResizeObserver === 'undefined') return;
+		const observer = new ResizeObserver(() => {
+			const r = panel.getBoundingClientRect();
+			const { clientWidth, clientHeight } = document.documentElement;
+			if (
+				cappedRef.current ||
+				r.top < 0 ||
+				r.left < 0 ||
+				r.bottom > clientHeight ||
+				r.right > clientWidth
+			)
+				place();
+		});
+		observer.observe(panel);
+		return () => observer.disconnect();
+	}, [isOpen, place]);
 
 	// The panel is fixed to the viewport, so it used to stay where it opened while the page
 	// scrolled under it (a row menu floating over other rows). It follows its trigger now, as
@@ -351,10 +391,18 @@ function Popover(props: Readonly<ComponentProps>) {
 									></div>
 								) : null}
 								<div
+									ref={containerRef}
 									className={`popoverContainer`}
 									style={{
 										...(showTip ? margin : null),
 										...(resolvedStyles?.popoverContainer ?? {}),
+										...(maxHeight === undefined
+											? null
+											: {
+													maxHeight,
+													overflowY: 'auto',
+													boxSizing: 'border-box',
+												}),
 									}}
 								>
 									<SubHelperComponent
