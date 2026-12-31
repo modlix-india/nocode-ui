@@ -22,6 +22,7 @@ import { ROOT_LOCATION_HISTORY } from '../components/Children';
 import { processLocation } from '../util/locationProcessor';
 import { scrollNewPageToTop } from '../util/newPageScroll';
 import { processClassesForPageDefinition } from '../util/styleProcessor';
+import { watchPageIcon } from '../util/tabIcon';
 import getPageDefinition from './pageDefinition';
 import { applyPageTheme, pageThemePending } from '../util/selectTheme';
 import { resolvePageForLocation } from './pageRoute';
@@ -356,6 +357,18 @@ export const RenderEngineContainer = () => {
 		// Keyed on the definition object, not its name: if it ever is replaced,
 		// the page store went with it and the box has to be seeded again.
 	}, [askConsent, consentPageDefinition]);
+
+	// While the next page is on its way the icon stays; that page then decides about it.
+	useEffect(
+		() =>
+			pageDefinition
+				? watchPageIcon(
+						pageDefinition.properties?.icon ?? shellPageDefinition?.properties?.icon,
+						pageDefinition.name,
+					)
+				: undefined,
+		[pageDefinition, shellPageDefinition],
+	);
 
 	useEffect(() => {
 		let title = appTitle ?? '';

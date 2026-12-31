@@ -8,6 +8,7 @@ import React, { useEffect, useRef } from 'react';
 import type { Mark, MentionKind, TextSpan } from '../core/types';
 import { type MentionResolver, useMentionResolver } from './MentionResolverContext';
 import { handleSecuredLinkClick } from '../../../util/openSecuredFile';
+import { handleSameSiteLinkClick, linkTargetProps } from '../../../util/sameSiteLink';
 
 interface TextContentProps {
 	content: TextSpan[];
@@ -101,10 +102,13 @@ function SpanRenderer({ span }: { span: TextSpan }) {
 					<a
 						href={mark.attrs?.href}
 						style={{ color: 'var(--mde-accent, #2563eb)', textDecoration: 'underline' }}
-						target="_blank"
-						rel="noopener noreferrer"
+						// A page of the same site opens in the same tab, anything else in its own.
+						{...linkTargetProps(mark.attrs?.href)}
 						// An attached file (secured) needs the sign in token: fetch it, then open or save it.
-						onClick={e => handleSecuredLinkClick(e, mark.attrs?.href, span.text)}
+						onClick={e =>
+							handleSecuredLinkClick(e, mark.attrs?.href, span.text) ||
+							handleSameSiteLinkClick(e, mark.attrs?.href)
+						}
 					>
 						{element}
 					</a>

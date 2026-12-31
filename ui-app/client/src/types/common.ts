@@ -381,6 +381,8 @@ export interface PageDefinition {
 			name?: ComponentProperty<string>;
 			append?: ComponentProperty<string>;
 		};
+		/** The picture in the browser tab while this page is open; unset, the application's own. */
+		icon?: ComponentProperty<string>;
 		onLoadEvent?: string;
 		/**
 		 * Opt-in: an event function run when the page is left, either for another page or for
