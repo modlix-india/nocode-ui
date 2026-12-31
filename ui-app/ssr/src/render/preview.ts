@@ -12,9 +12,11 @@ import type { SourceOptions } from './seoPaths.js';
  * a page that shows one record per URL (`/blog/<slug>`, `/item/<key>`):
  * - `data`: where the record comes from. A server function, called without a
  *   sign-in as a visitor of the URL's own client and app, its inputs filled
- *   from the URL, and a map from its answer to the preview's fields.
+ *   from the URL, and a map from its answer to the preview's fields. A field
+ *   named `robots` stands before the page's own `seo.robots`.
  * - `card`: a background with text boxes at fixed positions, whose `{{field}}`s
- *   are that record's fields. Drawn by the AI service per record and served
+ *   are that record's fields. The background, and a box's color and font, may
+ *   name a field too. Drawn by the AI service per record and served
  *   from the shared URL itself, `?_card=<hash>`.
  *
  * Without data, or when the record cannot be found, the card is the app's
@@ -285,7 +287,12 @@ export function cardFor(def: PreviewDef | undefined, fields: Record<string, stri
 	const texts = card.texts.map(t => asText(fillTokens(String(t?.value ?? ''), fields)).replace(/\s+/g, ' ').trim());
 	// Nothing to write means no card: the record's own picture or the page's is better than a bare plate.
 	if (!texts.some(Boolean)) return undefined;
-	const hash = createHash('sha1').update(JSON.stringify({ card, texts })).digest('hex').slice(0, 16);
+	// The background, colours and fonts may name a field too, so a changed look is another picture.
+	// A card without such fields keeps the hash it always had.
+	const worn = [card.background, ...card.texts.flatMap(t => [t?.color, t?.font])]
+		.filter((v): v is string => typeof v === 'string' && v.includes('{{'))
+		.map(v => asText(fillTokens(v, fields)));
+	const hash = createHash('sha1').update(JSON.stringify({ card, texts, ...(worn.length ? { worn } : {}) })).digest('hex').slice(0, 16);
 	const width = Number(card.width) || 1200;
 	const height = Number(card.height) || 630;
 	return { card, hash, width, height };

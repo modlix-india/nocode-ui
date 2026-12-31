@@ -102,6 +102,10 @@ describe('the card', () => {
 		assert.match(a.hash, /^[0-9a-f]{16}$/);
 		assert.notEqual(a.hash, b.hash);
 		assert.equal(a.hash, cardFor({ data: DATA, card: CARD }, { title: 'A', other: 'x' })!.hash);
+		const look = { ...CARD, background: '{{bg}}' };
+		const c = cardFor({ data: DATA, card: look }, { title: 'A', bg: '/api/files/static/1.jpg' })!;
+		const d = cardFor({ data: DATA, card: look }, { title: 'A', bg: '/api/files/static/2.jpg' })!;
+		assert.notEqual(c.hash, d.hash, 'another background is another picture');
 		assert.equal(cardUrl('/blog/x', a.hash), `/blog/x?_card=${a.hash}`);
 	});
 });
@@ -169,6 +173,15 @@ describe('resolveOg with a page preview', () => {
 			ctx({ preview: { kind: 'found', fields: { title: 'T', image: '/x.png' } } }),
 		);
 		assert.equal(noCaption.imageAlt, 'T');
+	});
+
+	it('a record says itself whether search engines may keep it', () => {
+		const seo = { robots: { value: 'index, follow' } };
+		const plain = (fields: Record<string, string>, more = {}) =>
+			resolveOg(blog({ data: DATA }, seo), app(), ctx({ preview: { kind: 'found', fields }, ...more })).plain.filter(([k]) => k === 'robots');
+		assert.deepEqual(plain({ title: 'T', robots: 'noindex, nofollow' }), [['robots', 'noindex, nofollow']]);
+		assert.deepEqual(plain({ title: 'T' }), [['robots', 'index, follow']]);
+		assert.deepEqual(plain({ title: 'T', robots: 'index, follow' }, { signedIn: true }), [['robots', 'noindex, nofollow']]);
 	});
 
 	it('no record: the app\'s card by default, not the page\'s or its old seo keys', () => {
