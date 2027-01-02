@@ -10,6 +10,7 @@ import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import {
 	ActionBlock,
+	applyCardResult,
 	applyToolOutcome,
 	ASK_AGAIN,
 	ConfirmationAction,
@@ -239,5 +240,45 @@ describe('applyToolOutcome: the card follows the run, not the click (LZ-828)', (
 		expect(applyToolOutcome(list, 'u9', true, 'ok')).toBe(list);
 		const expired = [{ confirmationActions: [card({ status: 'expired' })] }];
 		expect(applyToolOutcome(expired, 'u1', true, 'ok')).toBe(expired);
+	});
+});
+
+describe('one card of a script that shows several', () => {
+	const card = (n: number): ConfirmationAction => ({
+		confirmationId: `confirm_u1_card-${n}`,
+		message: 'Add a note',
+		toolName: 'run_python',
+		displayName: `Note ${n}`,
+		details: {},
+		options: [],
+		toolUseId: '',
+		status: 'pending',
+		sent: true,
+	});
+	const after = (status: string, note = '') =>
+		applyCardResult(
+			[{ confirmationActions: [card(1), card(2)] }],
+			'confirm_u1_card-1',
+			status,
+			note,
+		)[0].confirmationActions;
+	const text = (action: ConfirmationAction) => {
+		act(() => root.render(<ActionBlock action={action} onRespond={() => {}} />));
+		return container.textContent;
+	};
+
+	it('is decided by the server, and the other one still waits', () => {
+		const [one, two] = after('approved');
+		expect(text(one)).toBe('Approved: Note 1');
+		expect(text(two)).toContain(SENT_TEXT);
+	});
+
+	it('says when only some were done, none were, or the person said no', () => {
+		expect(text(after('approved', '2 of 3 were done.')[0])).toBe(
+			'Approved: Note 12 of 3 were done.',
+		);
+		expect(text(after('failed', 'No content')[0])).toBe('Not done: Note 1No content');
+		expect(text(after('denied')[0])).toBe(`Denied: Note 1${DENIED_TEXT}`);
+		expect(after('something new')[0].status).toBe('pending');
 	});
 });

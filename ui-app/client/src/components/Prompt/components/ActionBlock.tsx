@@ -142,7 +142,7 @@ export function decidedWords(
 			? DENIED_TEXT
 			: action.status === 'failed'
 				? action.note || 'The change failed, so nothing was changed.'
-				: '';
+				: action.note || '';
 	return { label, line };
 }
 
@@ -160,6 +160,22 @@ export function applyToolOutcome<M extends { confirmationActions?: ConfirmationA
 		messages,
 		a => cardToolUseId(a) === toolUseId && a.status !== 'expired',
 		() => patch,
+	);
+}
+
+// What became of one card of a tool that can show several (an agent's script). The
+// tool's own row cannot decide those, so the server names the card.
+export function applyCardResult<M extends { confirmationActions?: ConfirmationAction[] }>(
+	messages: M[],
+	confirmationId: string,
+	status: string,
+	note?: string,
+): M[] {
+	if (status !== 'approved' && status !== 'denied' && status !== 'failed') return messages;
+	return patchCards(
+		messages,
+		a => a.confirmationId === confirmationId && a.status !== 'expired',
+		() => ({ status, note, sending: false, sent: false }),
 	);
 }
 
