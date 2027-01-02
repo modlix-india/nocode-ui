@@ -41,6 +41,7 @@ import { ThinkingScope, ThinkingShared } from './thinkingShared';
 import {
 	ActionBlock,
 	applyToolOutcome,
+	applyCardResult,
 	cardToolUseId,
 	ConfirmationAction,
 	isAwaitingAnswer,
@@ -49,11 +50,12 @@ import {
 import { InputBar } from './components/InputBar';
 import { newChatAsked } from './newChatSignal';
 import { SessionList, Session } from './components/SessionList';
+import { AgentKeeps, keepsThings } from './components/AgentKeeps';
 import { CraftCard } from './components/CraftCard';
 import { CraftPanel } from './components/CraftPanel';
 import type { CraftData } from './components/CraftPanel';
 import { CraftRenderer } from './components/CraftRenderer';
-import { InlineDataRenderer } from './components/InlineDataRenderer';
+import { InlineDataPayload, InlineDataRenderer } from './components/InlineDataRenderer';
 import AttachmentThumb from './components/AttachmentThumb';
 import { Attachment, splitTurnAttachments, toChatAttachments } from './attachments';
 import { SavedNotice } from './components/SavedNotice';
@@ -209,6 +211,18 @@ interface PendingChoice {
 	mode?: 'single' | 'multi';
 }
 
+/** A new widget joins the message's; a newer list of the agent's files replaces the one before it. */
+export function withPayload(
+	shown: InlineDataPayload[] | undefined,
+	payload: InlineDataPayload,
+): InlineDataPayload[] {
+	const rest =
+		payload.type === 'agent_files'
+			? (shown ?? []).filter(p => p.type !== 'agent_files')
+			: (shown ?? []);
+	return [...rest, payload];
+}
+
 export function mapHistoryToMessages(history: any[], pending?: PendingChoice | null): Message[] {
 	// Sort by turn_number ascending to guarantee chronological order
 	const sorted = [...history].sort((a, b) => (a.turn_number ?? 0) - (b.turn_number ?? 0));
@@ -278,6 +292,7 @@ export function mapHistoryToMessages(history: any[], pending?: PendingChoice | n
 				turnNumber,
 				feedbackRating: h.feedback_rating,
 				attachments: attached.assistant,
+				...(h.data?.length ? { data: h.data } : {}),
 			});
 		}
 	}
@@ -657,7 +672,7 @@ function processSSEEvent(eventType: string, data: any, ctx: SSEEventContext) {
 				ctx.setMessages(prev =>
 					prev.map(m =>
 						m.id === ctx.assistantMsgId
-							? { ...m, data: [...(m.data ?? []), data as any] }
+							? { ...m, data: withPayload(m.data, data as any) }
 							: m,
 					),
 				);
@@ -817,6 +832,12 @@ function processSSEEvent(eventType: string, data: any, ctx: SSEEventContext) {
 							}
 						: m,
 				),
+			);
+			break;
+		}
+		case 'confirmation_result': {
+			ctx.setMessages(prev =>
+				applyCardResult(prev, data.confirmation_id ?? '', data.status, data.note),
 			);
 			break;
 		}
@@ -1872,6 +1893,20 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 			urlClientCode: urlClientCodeOf(props.locationHistory, pageExtractor),
 		};
 	}, [pageExtractor, props.locationHistory, authHeadersOverride]);
+
+	// A file the agent made in this chat (InlineDataRenderer, `agent_files`).
+	const loadAgentFile = useCallback(
+		async (path: string) => {
+			const at = path.split('/').map(encodeURIComponent).join('/');
+			const response = await fetch(
+				`${agentBaseUrl(agentEndpoint)}/sessions/${sessionId}/files/${at}`,
+				{ headers: getAuthHeaders() },
+			);
+			if (!response.ok) throw new Error(`${response.status}`);
+			return response.blob();
+		},
+		[agentEndpoint, sessionId, getAuthHeaders],
+	);
 
 	// What the hosting page has open. Rebuilt on every render so it always reflects
 	// the tab the user is on now, not the one they were on when the chat mounted.
@@ -3923,6 +3958,17 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 					newChatSidebarIcon={newChatSidebarIcon}
 					renameIcon={renameIcon}
 					deleteIcon={deleteIcon}
+					footer={
+						keepsThings(agentBaseUrl(agentEndpoint)) && (
+							<AgentKeeps
+								baseUrl={agentBaseUrl(agentEndpoint)}
+								getHeaders={getAuthHeaders}
+								refreshOn={sessions}
+								onOpenChat={handleSelectSession}
+								deleteIcon={deleteIcon ?? 'fa fa-trash'}
+							/>
+						)
+					}
 				/>
 			)}
 
@@ -4240,6 +4286,8 @@ export default function LazyPrompt(props: Readonly<ComponentProps>) {
 												<InlineDataRenderer
 													key={`${msg.id}-data-${i}`}
 													payload={payload}
+													loadFile={loadAgentFile}
+													fileIcon={fileIcon}
 													confirmed={msg.dataConfirmed}
 													confirmedMeta={msg.dataConfirmedMeta}
 													disabled={isStreaming || !isLatest}
