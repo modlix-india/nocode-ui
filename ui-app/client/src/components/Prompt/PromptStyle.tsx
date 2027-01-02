@@ -2595,6 +2595,109 @@ export default function PromptStyle({
 			color: ${t('promptFontColor', '#1a1a1a')};
 		}
 
+		/* What an agent made in this chat (AgentFiles), each a button that saves it. */
+		/* What an agent remembers and has scheduled, under the chats. */
+		${PREFIX} ._agentKeeps {
+			flex-shrink: 0;
+			margin-top: auto;
+			max-height: 45%;
+			overflow-y: auto;
+			padding: 8px;
+			border-top: 1px solid ${t('borderColorNine', '#e4e4e4')};
+			font-size: 13px;
+			color: ${t('promptFontColor', '#1a1a1a')};
+		}
+
+		${PREFIX} ._agentKeepsTitle {
+			padding: 6px 8px;
+			cursor: pointer;
+			color: ${t('promptTertiaryFontColor', '#9b9b9b')};
+		}
+
+		${PREFIX} ._agentKeep {
+			display: flex;
+			align-items: flex-start;
+			gap: 8px;
+			padding: 6px 8px;
+		}
+
+		${PREFIX} ._agentKeepText {
+			flex: 1 1 auto;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+			overflow-wrap: anywhere;
+		}
+
+		${PREFIX} ._agentKeepMore {
+			color: ${t('promptTertiaryFontColor', '#9b9b9b')};
+			font-size: 12px;
+		}
+
+		${PREFIX} ._agentKeepOpen,
+		${PREFIX} ._agentKeepRemove {
+			border: none;
+			background: transparent;
+			padding: 0;
+			font: inherit;
+			color: inherit;
+			text-align: left;
+			cursor: pointer;
+		}
+
+		${PREFIX} ._agentKeepOpen:hover {
+			text-decoration: underline;
+		}
+
+		${PREFIX} ._agentKeepRemove {
+			flex-shrink: 0;
+			font-size: 12px;
+			color: ${t('promptTertiaryFontColor', '#9b9b9b')};
+		}
+
+		${PREFIX} ._agentKeepRemove:hover,
+		${PREFIX} ._agentKeepRemove._sure {
+			color: ${t('colorTwelve', '#dc3545')};
+		}
+
+		${PREFIX} ._agentFiles {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px;
+			margin-top: 8px;
+		}
+
+		${PREFIX} ._agentFile {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			max-width: 100%;
+			padding: 8px 12px;
+			border: 1px solid ${t('borderColorNine', '#e4e4e4')};
+			border-radius: 8px;
+			background: ${t('surfaceColorTwo', '#f4f4f4')};
+			color: ${t('promptFontColor', '#1a1a1a')};
+			font: inherit;
+			font-size: 13px;
+			cursor: pointer;
+		}
+
+		${PREFIX} ._agentFile:disabled {
+			opacity: 0.6;
+			cursor: default;
+		}
+
+		${PREFIX} ._agentFileName {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		${PREFIX} ._agentFileSize {
+			flex-shrink: 0;
+			color: ${t('fontColorThree', '#9b9b9b')};
+		}
+
 		/* An image that has not arrived yet. A secured attachment is fetched
 		   with an auth header rather than served straight to the <img>, so
 		   there is a real gap to fill; without a box of the right size the
