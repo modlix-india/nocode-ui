@@ -35,6 +35,8 @@ interface SessionListProps {
 	newChatSidebarIcon?: string;
 	renameIcon?: string;
 	deleteIcon?: string;
+	/** Under the list of chats. */
+	footer?: React.ReactNode;
 }
 
 /** What to draw for a chat that has no title.
@@ -71,6 +73,7 @@ export function SessionList({
 	newChatSidebarIcon = 'fa fa-plus',
 	renameIcon = 'fa fa-pen',
 	deleteIcon = 'fa fa-trash',
+	footer,
 }: Readonly<SessionListProps>) {
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 	const [editingId, setEditingId] = useState<string | null>(null);
@@ -232,6 +235,7 @@ export function SessionList({
 						</div>
 					</div>
 				)}
+				{footer}
 				{onResizeStart && isOpen && (
 					<div
 						className="_sidebarResizeHandle"
