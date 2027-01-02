@@ -1,4 +1,5 @@
 import React from 'react';
+import { AgentFiles } from './AgentFiles';
 import { LocationMap } from './LocationMap';
 
 export interface InlineDataPayload {
@@ -12,6 +13,8 @@ interface InlineDataRendererProps {
 	confirmed?: boolean;
 	confirmedMeta?: Record<string, any>;
 	disabled?: boolean;
+	loadFile?: (path: string) => Promise<Blob>;
+	fileIcon?: string;
 }
 
 export function InlineDataRenderer({
@@ -20,7 +23,12 @@ export function InlineDataRenderer({
 	confirmed,
 	confirmedMeta,
 	disabled,
+	loadFile,
+	fileIcon,
 }: Readonly<InlineDataRendererProps>) {
+	if (payload.type === 'agent_files' && loadFile && payload.files?.length) {
+		return <AgentFiles files={payload.files} load={loadFile} fileIcon={fileIcon ?? ''} />;
+	}
 	if (payload.type === 'location_map') {
 		return (
 			<LocationMap
